@@ -1,0 +1,207 @@
+module Canvas.Events exposing
+    ( CanvasPoint
+    , onClick
+    , onMouseDown
+    , onMouseUp
+    , onMouseMove
+    , onMouseEnter
+    , onMouseLeave
+    , onTouchStart
+    , onTouchMove
+    , onTouchEnd
+    , onTouchCancel
+    , onWheel
+    )
+
+{-| Mouse and touch events on the canvas with automatic coordinate mapping.
+
+Coordinates are automatically converted from page coordinates to canvas
+coordinates using offsetX/offsetY which accounts for CSS sizing.
+
+Pass these as attributes to `Canvas.toHtml`:
+
+    Canvas.toHtml ( 800, 600 )
+        [ Canvas.Events.onClick CanvasClicked ]
+        [ ... ]
+
+
+# Mouse Events
+
+@docs onClick, onMouseDown, onMouseUp, onMouseMove, onMouseEnter, onMouseLeave
+
+
+# Touch Events
+
+@docs onTouchStart, onTouchMove, onTouchEnd, onTouchCancel
+
+
+# Other Events
+
+@docs onWheel
+
+
+# Types
+
+@docs CanvasPoint
+
+-}
+
+import Html exposing (Attribute)
+import Json.Decode as Decode
+import VirtualDom
+
+
+{-| A mouse or touch position in canvas coordinates.
+Automatically accounts for CSS sizing and element offset.
+-}
+type alias CanvasPoint =
+    { x : Float
+    , y : Float
+    }
+
+
+{-| Subscribe to mouse clicks on the canvas.
+
+    Canvas.Events.onClick (\pt -> CanvasClicked pt)
+-}
+onClick : (CanvasPoint -> msg) -> Attribute msg
+onClick toMsg =
+    mouseEvent "click" toMsg
+
+
+{-| Subscribe to mouse down events on the canvas.
+
+    Canvas.Events.onMouseDown (\pt -> DrawStart pt)
+-}
+onMouseDown : (CanvasPoint -> msg) -> Attribute msg
+onMouseDown toMsg =
+    mouseEvent "mousedown" toMsg
+
+
+{-| Subscribe to mouse up events on the canvas.
+
+    Canvas.Events.onMouseUp (\pt -> DrawEnd pt)
+-}
+onMouseUp : (CanvasPoint -> msg) -> Attribute msg
+onMouseUp toMsg =
+    mouseEvent "mouseup" toMsg
+
+
+{-| Subscribe to mouse move events on the canvas.
+
+    Canvas.Events.onMouseMove (\pt -> Drawing pt)
+-}
+onMouseMove : (CanvasPoint -> msg) -> Attribute msg
+onMouseMove toMsg =
+    mouseEvent "mousemove" toMsg
+
+
+{-| Subscribe to mouse enter events (mouse enters the canvas).
+
+    Canvas.Events.onMouseEnter (\pt -> MouseEnteredCanvas pt)
+-}
+onMouseEnter : (CanvasPoint -> msg) -> Attribute msg
+onMouseEnter toMsg =
+    mouseEvent "mouseenter" toMsg
+
+
+{-| Subscribe to mouse leave events (mouse leaves the canvas).
+
+    Canvas.Events.onMouseLeave MouseLeftCanvas
+-}
+onMouseLeave : msg -> Attribute msg
+onMouseLeave msg =
+    VirtualDom.on "mouseleave"
+        (VirtualDom.Normal (Decode.succeed msg))
+
+
+{-| Subscribe to touch start events on the canvas.
+Returns the list of all active touch points in canvas coordinates.
+
+    Canvas.Events.onTouchStart (\points -> TouchBegan points)
+-}
+onTouchStart : (List CanvasPoint -> msg) -> Attribute msg
+onTouchStart toMsg =
+    touchEvent "touchstart" toMsg
+
+
+{-| Subscribe to touch move events.
+
+    Canvas.Events.onTouchMove (\points -> TouchMoved points)
+-}
+onTouchMove : (List CanvasPoint -> msg) -> Attribute msg
+onTouchMove toMsg =
+    touchEvent "touchmove" toMsg
+
+
+{-| Subscribe to touch end events.
+
+    Canvas.Events.onTouchEnd (\points -> TouchEnded points)
+-}
+onTouchEnd : (List CanvasPoint -> msg) -> Attribute msg
+onTouchEnd toMsg =
+    touchEvent "touchend" toMsg
+
+
+{-| Subscribe to touch cancel events.
+
+    Canvas.Events.onTouchCancel TouchCancelled
+-}
+onTouchCancel : msg -> Attribute msg
+onTouchCancel msg =
+    VirtualDom.on "touchcancel"
+        (VirtualDom.Normal (Decode.succeed msg))
+
+
+{-| Subscribe to the mouse wheel event on the canvas.
+Provides the scroll delta and the point where the wheel event occurred.
+
+    Canvas.Events.onWheel (\info -> Zoomed info)
+-}
+onWheel : ({ deltaX : Float, deltaY : Float, point : CanvasPoint } -> msg) -> Attribute msg
+onWheel toMsg =
+    VirtualDom.on "wheel"
+        (VirtualDom.Normal
+            (Decode.map3
+                (\dx dy pt -> toMsg { deltaX = dx, deltaY = dy, point = pt })
+                (Decode.field "deltaX" Decode.float)
+                (Decode.field "deltaY" Decode.float)
+                decodeCanvasPoint
+            )
+        )
+
+
+{-| Create a mouse event attribute that decodes canvas coordinates. -}
+mouseEvent : String -> (CanvasPoint -> msg) -> Attribute msg
+mouseEvent eventName toMsg =
+    VirtualDom.on eventName
+        (VirtualDom.Normal (Decode.map toMsg decodeCanvasPoint))
+
+
+{-| Create a touch event attribute that decodes canvas coordinates. -}
+touchEvent : String -> (List CanvasPoint -> msg) -> Attribute msg
+touchEvent eventName toMsg =
+    VirtualDom.on eventName
+        (VirtualDom.Normal (Decode.map toMsg decodeTouchPoints))
+
+
+{-| Decode a canvas point from a mouse event using offsetX/offsetY. -}
+decodeCanvasPoint : Decode.Decoder CanvasPoint
+decodeCanvasPoint =
+    Decode.map2 CanvasPoint
+        (Decode.field "offsetX" Decode.float)
+        (Decode.field "offsetY" Decode.float)
+
+
+{-| Decode touch points from a touch event.
+Uses changedTouches with pageX/pageY and target bounding rect.
+-}
+decodeTouchPoints : Decode.Decoder (List CanvasPoint)
+decodeTouchPoints =
+    Decode.field "canopyTouches"
+        (Decode.list
+            (Decode.map2 CanvasPoint
+                (Decode.field "x" Decode.float)
+                (Decode.field "y" Decode.float)
+            )
+        )

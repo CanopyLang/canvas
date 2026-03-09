@@ -1,0 +1,517 @@
+module Test.Style exposing (main, tests)
+
+import Basics exposing (..)
+import Canvas exposing (Setting(..))
+import Canvas.Style as Style exposing (Color(..), CompositeOperation(..), Gradient(..), LineCap(..), LineJoin(..), PatternRepeat(..))
+import Expect
+import Json.Decode
+import Json.Encode
+import Test exposing (..)
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Canvas.Style"
+        [ colorTests
+        , colorToStringTests
+        , fillTests
+        , strokeTests
+        , lineWidthTests
+        , lineCapTests
+        , lineJoinTests
+        , miterLimitTests
+        , lineDashTests
+        , alphaTests
+        , compositeOperationTests
+        , shadowTests
+        , gradientTests
+        , patternRepeatTests
+        , fillGradientTests
+        , clipTests
+        ]
+
+
+colorTests : Test
+colorTests =
+    describe "color constructors"
+        [ test "rgb creates Rgba with alpha 1" <|
+            \() ->
+                case Style.rgb 255 0 0 of
+                    Rgba r g b a ->
+                        Expect.equal ( 255, 0, 0 ) ( r, g, b )
+
+                    Hex _ ->
+                        Expect.fail "Expected Rgba"
+        , test "rgb alpha is 1" <|
+            \() ->
+                case Style.rgb 255 0 0 of
+                    Rgba _ _ _ a ->
+                        Expect.within (Expect.Absolute 0.001) 1.0 a
+
+                    Hex _ ->
+                        Expect.fail "Expected Rgba"
+        , test "rgba preserves components" <|
+            \() ->
+                case Style.rgba 128 64 32 0.5 of
+                    Rgba r g b _ ->
+                        Expect.equal ( 128, 64, 32 ) ( r, g, b )
+
+                    Hex _ ->
+                        Expect.fail "Expected Rgba"
+        , test "rgba preserves alpha" <|
+            \() ->
+                case Style.rgba 128 64 32 0.5 of
+                    Rgba _ _ _ a ->
+                        Expect.within (Expect.Absolute 0.001) 0.5 a
+
+                    Hex _ ->
+                        Expect.fail "Expected Rgba"
+        , test "hex creates Hex color" <|
+            \() ->
+                case Style.hex "#ff0000" of
+                    Hex s ->
+                        Expect.equal "#ff0000" s
+
+                    Rgba _ _ _ _ ->
+                        Expect.fail "Expected Hex"
+        , test "hex without hash" <|
+            \() ->
+                case Style.hex "ff0000" of
+                    Hex s ->
+                        Expect.equal "ff0000" s
+
+                    Rgba _ _ _ _ ->
+                        Expect.fail "Expected Hex"
+        ]
+
+
+colorToStringTests : Test
+colorToStringTests =
+    describe "colorToString"
+        [ test "rgba color" <|
+            \() ->
+                Style.colorToString (Style.rgb 255 0 0)
+                    |> Expect.equal "rgba(255,0,0,1)"
+        , test "rgba with alpha" <|
+            \() ->
+                Style.colorToString (Style.rgba 0 128 255 0.5)
+                    |> Expect.equal "rgba(0,128,255,0.5)"
+        , test "hex with hash" <|
+            \() ->
+                Style.colorToString (Style.hex "#ff0000")
+                    |> Expect.equal "#ff0000"
+        , test "hex without hash adds hash" <|
+            \() ->
+                Style.colorToString (Style.hex "abcdef")
+                    |> Expect.equal "#abcdef"
+        ]
+
+
+fillTests : Test
+fillTests =
+    describe "fill"
+        [ test "fill creates fill setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.fill (Style.rgb 255 0 0)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "fill") result
+        , test "fill encodes color value" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.fill (Style.rgb 255 0 0)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.string) val
+                in
+                Expect.equal (Ok "rgba(255,0,0,1)") result
+        ]
+
+
+strokeTests : Test
+strokeTests =
+    describe "stroke"
+        [ test "stroke creates stroke setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.stroke (Style.rgb 0 0 255)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "stroke") result
+        ]
+
+
+lineWidthTests : Test
+lineWidthTests =
+    describe "lineWidth"
+        [ test "lineWidth creates setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.lineWidth 3.5
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.float) val
+                in
+                Expect.equal (Ok 3.5) result
+        ]
+
+
+lineCapTests : Test
+lineCapTests =
+    describe "lineCap"
+        [ test "lineCapToString Butt" <|
+            \() -> Style.lineCapToString Butt |> Expect.equal "butt"
+        , test "lineCapToString Round" <|
+            \() -> Style.lineCapToString Round |> Expect.equal "round"
+        , test "lineCapToString SquareCap" <|
+            \() -> Style.lineCapToString SquareCap |> Expect.equal "square"
+        , test "lineCap creates setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.lineCap Round
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.string) val
+                in
+                Expect.equal (Ok "round") result
+        ]
+
+
+lineJoinTests : Test
+lineJoinTests =
+    describe "lineJoin"
+        [ test "lineJoinToString Bevel" <|
+            \() -> Style.lineJoinToString Bevel |> Expect.equal "bevel"
+        , test "lineJoinToString RoundJoin" <|
+            \() -> Style.lineJoinToString RoundJoin |> Expect.equal "round"
+        , test "lineJoinToString Miter" <|
+            \() -> Style.lineJoinToString Miter |> Expect.equal "miter"
+        , test "lineJoin creates setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.lineJoin Miter
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.string) val
+                in
+                Expect.equal (Ok "miter") result
+        ]
+
+
+miterLimitTests : Test
+miterLimitTests =
+    describe "miterLimit"
+        [ test "miterLimit creates setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.miterLimit 10
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.float) val
+                in
+                Expect.equal (Ok 10) result
+        ]
+
+
+lineDashTests : Test
+lineDashTests =
+    describe "lineDash"
+        [ test "lineDash creates setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.lineDash [ 5, 3 ]
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "lineDash") result
+        , test "lineDashOffset creates setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.lineDashOffset 2.5
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.float) val
+                in
+                Expect.equal (Ok 2.5) result
+        ]
+
+
+alphaTests : Test
+alphaTests =
+    describe "alpha"
+        [ test "alpha creates setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.alpha 0.5
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.float) val
+                in
+                Expect.equal (Ok 0.5) result
+        ]
+
+
+compositeOperationTests : Test
+compositeOperationTests =
+    describe "compositeOperation"
+        [ test "SourceOver" <|
+            \() -> Style.compositeOperationToString SourceOver |> Expect.equal "source-over"
+        , test "SourceIn" <|
+            \() -> Style.compositeOperationToString SourceIn |> Expect.equal "source-in"
+        , test "SourceOut" <|
+            \() -> Style.compositeOperationToString SourceOut |> Expect.equal "source-out"
+        , test "SourceAtop" <|
+            \() -> Style.compositeOperationToString SourceAtop |> Expect.equal "source-atop"
+        , test "DestinationOver" <|
+            \() -> Style.compositeOperationToString DestinationOver |> Expect.equal "destination-over"
+        , test "DestinationIn" <|
+            \() -> Style.compositeOperationToString DestinationIn |> Expect.equal "destination-in"
+        , test "DestinationOut" <|
+            \() -> Style.compositeOperationToString DestinationOut |> Expect.equal "destination-out"
+        , test "DestinationAtop" <|
+            \() -> Style.compositeOperationToString DestinationAtop |> Expect.equal "destination-atop"
+        , test "Lighter" <|
+            \() -> Style.compositeOperationToString Lighter |> Expect.equal "lighter"
+        , test "Copy" <|
+            \() -> Style.compositeOperationToString Copy |> Expect.equal "copy"
+        , test "Xor" <|
+            \() -> Style.compositeOperationToString Xor |> Expect.equal "xor"
+        , test "Multiply" <|
+            \() -> Style.compositeOperationToString Multiply |> Expect.equal "multiply"
+        , test "Screen" <|
+            \() -> Style.compositeOperationToString Screen |> Expect.equal "screen"
+        , test "Overlay" <|
+            \() -> Style.compositeOperationToString Overlay |> Expect.equal "overlay"
+        , test "Darken" <|
+            \() -> Style.compositeOperationToString Darken |> Expect.equal "darken"
+        , test "Lighten" <|
+            \() -> Style.compositeOperationToString Lighten |> Expect.equal "lighten"
+        , test "ColorDodge" <|
+            \() -> Style.compositeOperationToString ColorDodge |> Expect.equal "color-dodge"
+        , test "ColorBurn" <|
+            \() -> Style.compositeOperationToString ColorBurn |> Expect.equal "color-burn"
+        , test "HardLight" <|
+            \() -> Style.compositeOperationToString HardLight |> Expect.equal "hard-light"
+        , test "SoftLight" <|
+            \() -> Style.compositeOperationToString SoftLight |> Expect.equal "soft-light"
+        , test "Difference" <|
+            \() -> Style.compositeOperationToString Difference |> Expect.equal "difference"
+        , test "Exclusion" <|
+            \() -> Style.compositeOperationToString Exclusion |> Expect.equal "exclusion"
+        , test "Hue" <|
+            \() -> Style.compositeOperationToString Hue |> Expect.equal "hue"
+        , test "Saturation" <|
+            \() -> Style.compositeOperationToString Saturation |> Expect.equal "saturation"
+        , test "ColorMode" <|
+            \() -> Style.compositeOperationToString ColorMode |> Expect.equal "color"
+        , test "Luminosity" <|
+            \() -> Style.compositeOperationToString Luminosity |> Expect.equal "luminosity"
+        , test "compositeOperation creates setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.compositeOperation Multiply
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.string) val
+                in
+                Expect.equal (Ok "multiply") result
+        ]
+
+
+shadowTests : Test
+shadowTests =
+    describe "shadow settings"
+        [ test "shadowBlur" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.shadowBlur 10
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "shadowBlur") result
+        , test "shadowColor" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.shadowColor (Style.rgb 0 0 0)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "shadowColor") result
+        , test "shadowOffsetX" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.shadowOffsetX 5
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.float) val
+                in
+                Expect.equal (Ok 5) result
+        , test "shadowOffsetY" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.shadowOffsetY 3
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.float) val
+                in
+                Expect.equal (Ok 3) result
+        ]
+
+
+gradientTests : Test
+gradientTests =
+    describe "gradient constructors"
+        [ test "linearGradient creates LinearGradient" <|
+            \() ->
+                case Style.linearGradient ( 0, 0 ) ( 200, 0 ) [ ( 0, Style.rgb 255 0 0 ), ( 1, Style.rgb 0 0 255 ) ] of
+                    LinearGradient _ _ stops ->
+                        Expect.equal 2 (List.length stops)
+
+                    _ ->
+                        Expect.fail "Expected LinearGradient"
+        , test "radialGradient creates RadialGradient" <|
+            \() ->
+                case Style.radialGradient ( 100, 100 ) 10 ( 100, 100 ) 80 [ ( 0, Style.rgb 255 255 255 ) ] of
+                    RadialGradient _ r1 _ r2 stops ->
+                        Expect.equal ( 10, 80, 1 ) ( r1, r2, List.length stops )
+
+                    _ ->
+                        Expect.fail "Expected RadialGradient"
+        , test "conicGradient creates ConicGradient" <|
+            \() ->
+                case Style.conicGradient ( 50, 50 ) 0 [ ( 0, Style.rgb 255 0 0 ) ] of
+                    ConicGradient _ angle stops ->
+                        Expect.equal ( 0, 1 ) ( angle, List.length stops )
+
+                    _ ->
+                        Expect.fail "Expected ConicGradient"
+        , test "encodeGradient linear" <|
+            \() ->
+                let
+                    grad =
+                        Style.linearGradient ( 0, 0 ) ( 100, 0 ) [ ( 0, Style.rgb 255 0 0 ) ]
+
+                    encoded =
+                        Style.encodeGradient grad
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "g" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "linear") result
+        , test "encodeGradient radial" <|
+            \() ->
+                let
+                    grad =
+                        Style.radialGradient ( 0, 0 ) 10 ( 0, 0 ) 50 []
+
+                    encoded =
+                        Style.encodeGradient grad
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "g" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "radial") result
+        , test "encodeGradient conic" <|
+            \() ->
+                let
+                    grad =
+                        Style.conicGradient ( 50, 50 ) 0 []
+
+                    encoded =
+                        Style.encodeGradient grad
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "g" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "conic") result
+        ]
+
+
+patternRepeatTests : Test
+patternRepeatTests =
+    describe "patternRepeat"
+        [ test "Repeat" <|
+            \() -> Style.patternRepeatToString Repeat |> Expect.equal "repeat"
+        , test "RepeatX" <|
+            \() -> Style.patternRepeatToString RepeatX |> Expect.equal "repeat-x"
+        , test "RepeatY" <|
+            \() -> Style.patternRepeatToString RepeatY |> Expect.equal "repeat-y"
+        , test "NoRepeat" <|
+            \() -> Style.patternRepeatToString NoRepeat |> Expect.equal "no-repeat"
+        ]
+
+
+fillGradientTests : Test
+fillGradientTests =
+    describe "fillGradient"
+        [ test "fillGradient creates setting" <|
+            \() ->
+                let
+                    grad =
+                        Style.linearGradient ( 0, 0 ) ( 100, 0 ) [ ( 0, Style.rgb 255 0 0 ) ]
+
+                    (SettingCommand val) =
+                        Style.fillGradient grad
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "fillGradient") result
+        , test "strokeGradient creates setting" <|
+            \() ->
+                let
+                    grad =
+                        Style.linearGradient ( 0, 0 ) ( 100, 0 ) []
+
+                    (SettingCommand val) =
+                        Style.strokeGradient grad
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "strokeGradient") result
+        ]
+
+
+clipTests : Test
+clipTests =
+    describe "clip"
+        [ test "clip creates setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Style.clip (Json.Encode.object [ ( "s", Json.Encode.string "circle" ) ])
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "clip") result
+        ]

@@ -1,0 +1,436 @@
+module Test.Shape exposing (main, tests)
+
+import Basics exposing (..)
+import Canvas exposing (Point)
+import Canvas.Shape as Shape exposing (PathSegment, Shape)
+import Expect
+import Json.Decode
+import Json.Encode
+import Test exposing (..)
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Canvas.Shape"
+        [ rectTests
+        , roundRectTests
+        , roundRectWithTests
+        , circleTests
+        , arcTests
+        , ellipseTests
+        , pathTests
+        , pathSegmentTests
+        , encodeTests
+        ]
+
+
+rectTests : Test
+rectTests =
+    describe "rect"
+        [ test "creates Rect shape" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.rect ( 10, 20 ) 100 50)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "s" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "rect") result
+        , test "rect encodes x coordinate" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.rect ( 15.5, 20 ) 100 50)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "x" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 15.5) result
+        , test "rect encodes y coordinate" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.rect ( 10, 25.5 ) 100 50)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "y" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 25.5) result
+        , test "rect encodes width" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.rect ( 10, 20 ) 150 50)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "w" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 150) result
+        , test "rect encodes height" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.rect ( 10, 20 ) 100 75)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "h" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 75) result
+        ]
+
+
+roundRectTests : Test
+roundRectTests =
+    describe "roundRect"
+        [ test "creates roundRect shape" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.roundRect ( 0, 0 ) 100 50 8)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "s" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "roundRect") result
+        , test "roundRect encodes radius" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.roundRect ( 0, 0 ) 100 50 12)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "r" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 12) result
+        ]
+
+
+roundRectWithTests : Test
+roundRectWithTests =
+    describe "roundRectWith"
+        [ test "creates roundRectWith shape" <|
+            \() ->
+                let
+                    radii =
+                        { topLeft = 4, topRight = 8, bottomRight = 12, bottomLeft = 16 }
+
+                    encoded =
+                        Shape.encode (Shape.roundRectWith ( 0, 0 ) 100 50 radii)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "s" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "roundRectWith") result
+        , test "roundRectWith encodes topLeft" <|
+            \() ->
+                let
+                    radii =
+                        { topLeft = 4, topRight = 8, bottomRight = 12, bottomLeft = 16 }
+
+                    encoded =
+                        Shape.encode (Shape.roundRectWith ( 0, 0 ) 100 50 radii)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "tl" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 4) result
+        , test "roundRectWith encodes bottomRight" <|
+            \() ->
+                let
+                    radii =
+                        { topLeft = 4, topRight = 8, bottomRight = 12, bottomLeft = 16 }
+
+                    encoded =
+                        Shape.encode (Shape.roundRectWith ( 0, 0 ) 100 50 radii)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "br" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 12) result
+        ]
+
+
+circleTests : Test
+circleTests =
+    describe "circle"
+        [ test "creates circle shape" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.circle ( 100, 100 ) 50)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "s" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "circle") result
+        , test "circle encodes center x" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.circle ( 150, 100 ) 50)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "x" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 150) result
+        , test "circle encodes radius" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.circle ( 100, 100 ) 75)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "r" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 75) result
+        ]
+
+
+arcTests : Test
+arcTests =
+    describe "arc"
+        [ test "creates arc shape" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.arc ( 100, 100 ) 50 0 3.14 False)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "s" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "arc") result
+        , test "arc encodes start angle" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.arc ( 100, 100 ) 50 1.5 3.14 False)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "sa" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 1.5) result
+        , test "arc encodes anticlockwise" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.arc ( 100, 100 ) 50 0 3.14 True)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "ac" Json.Decode.bool) encoded
+                in
+                Expect.equal (Ok True) result
+        ]
+
+
+ellipseTests : Test
+ellipseTests =
+    describe "ellipse"
+        [ test "creates ellipse shape" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.ellipse ( 100, 100 ) 80 40 0 0 6.28 False)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "s" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "ellipse") result
+        , test "ellipse encodes radiusX" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.ellipse ( 100, 100 ) 80 40 0 0 6.28 False)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "rx" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 80) result
+        , test "ellipse encodes rotation" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.ellipse ( 100, 100 ) 80 40 0.5 0 6.28 False)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "rot" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 0.5) result
+        ]
+
+
+pathTests : Test
+pathTests =
+    describe "path"
+        [ test "creates path shape" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.path ( 10, 10 ) [ Shape.lineTo ( 100, 10 ) ])
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "s" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "path") result
+        , test "path encodes start x" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.path ( 15, 20 ) [])
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "x" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 15) result
+        , test "path with multiple segments" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode
+                            (Shape.path ( 10, 10 )
+                                [ Shape.lineTo ( 100, 10 )
+                                , Shape.lineTo ( 100, 100 )
+                                , Shape.closePath
+                                ]
+                            )
+
+                    decoder =
+                        Json.Decode.field "segs" (Json.Decode.list (Json.Decode.field "p" Json.Decode.string))
+
+                    result =
+                        Json.Decode.decodeValue decoder encoded
+                in
+                Expect.equal (Ok [ "line", "line", "close" ]) result
+        ]
+
+
+pathSegmentTests : Test
+pathSegmentTests =
+    describe "path segments"
+        [ test "lineTo encodes correctly" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.path ( 0, 0 ) [ Shape.lineTo ( 50, 75 ) ])
+
+                    decoder =
+                        Json.Decode.field "segs"
+                            (Json.Decode.index 0
+                                (Json.Decode.map2 Tuple.pair
+                                    (Json.Decode.field "x" Json.Decode.float)
+                                    (Json.Decode.field "y" Json.Decode.float)
+                                )
+                            )
+
+                    result =
+                        Json.Decode.decodeValue decoder encoded
+                in
+                Expect.equal (Ok ( 50, 75 )) result
+        , test "quadraticCurveTo encodes type" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.path ( 0, 0 ) [ Shape.quadraticCurveTo ( 50, 0 ) ( 100, 50 ) ])
+
+                    decoder =
+                        Json.Decode.field "segs"
+                            (Json.Decode.index 0 (Json.Decode.field "p" Json.Decode.string))
+
+                    result =
+                        Json.Decode.decodeValue decoder encoded
+                in
+                Expect.equal (Ok "quadratic") result
+        , test "bezierCurveTo encodes type" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.path ( 0, 0 ) [ Shape.bezierCurveTo ( 30, 0 ) ( 70, 100 ) ( 100, 50 ) ])
+
+                    decoder =
+                        Json.Decode.field "segs"
+                            (Json.Decode.index 0 (Json.Decode.field "p" Json.Decode.string))
+
+                    result =
+                        Json.Decode.decodeValue decoder encoded
+                in
+                Expect.equal (Ok "bezier") result
+        , test "arcTo encodes type" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.path ( 0, 0 ) [ Shape.arcTo ( 100, 0 ) ( 100, 100 ) 20 ])
+
+                    decoder =
+                        Json.Decode.field "segs"
+                            (Json.Decode.index 0 (Json.Decode.field "p" Json.Decode.string))
+
+                    result =
+                        Json.Decode.decodeValue decoder encoded
+                in
+                Expect.equal (Ok "arcTo") result
+        , test "closePath encodes type" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.path ( 0, 0 ) [ Shape.closePath ])
+
+                    decoder =
+                        Json.Decode.field "segs"
+                            (Json.Decode.index 0 (Json.Decode.field "p" Json.Decode.string))
+
+                    result =
+                        Json.Decode.decodeValue decoder encoded
+                in
+                Expect.equal (Ok "close") result
+        ]
+
+
+encodeTests : Test
+encodeTests =
+    describe "encode round-trip"
+        [ test "rect has type field" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.rect ( 5, 10 ) 200 100)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "s" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "rect") result
+        , test "rect has position" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.rect ( 5, 10 ) 200 100)
+
+                    decoder =
+                        Json.Decode.map2 Tuple.pair
+                            (Json.Decode.field "x" Json.Decode.float)
+                            (Json.Decode.field "y" Json.Decode.float)
+
+                    result =
+                        Json.Decode.decodeValue decoder encoded
+                in
+                Expect.equal (Ok ( 5, 10 )) result
+        , test "rect has dimensions" <|
+            \() ->
+                let
+                    encoded =
+                        Shape.encode (Shape.rect ( 5, 10 ) 200 100)
+
+                    decoder =
+                        Json.Decode.map2 Tuple.pair
+                            (Json.Decode.field "w" Json.Decode.float)
+                            (Json.Decode.field "h" Json.Decode.float)
+
+                    result =
+                        Json.Decode.decodeValue decoder encoded
+                in
+                Expect.equal (Ok ( 200, 100 )) result
+        ]

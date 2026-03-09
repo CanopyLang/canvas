@@ -1,0 +1,132 @@
+module Canvas.Transform exposing
+    ( translate
+    , rotate
+    , scale
+    , transform
+    , rotateAround
+    , scaleAround
+    )
+
+{-| 2D transform settings for canvas drawing.
+
+Transforms modify the coordinate system before drawing. Use `Canvas.group`
+to scope transforms so they only affect specific renderables.
+
+
+# Basic Transforms
+
+@docs translate, rotate, scale
+
+
+# Advanced Transforms
+
+@docs transform, rotateAround, scaleAround
+
+-}
+
+import Canvas exposing (Point, Setting(..))
+import Json.Encode as Encode
+
+
+{-| Translate the coordinate system by (dx, dy).
+
+    Canvas.Transform.translate 100 50
+-}
+translate : Float -> Float -> Setting
+translate dx dy =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "translate" )
+            , ( "x", Encode.float dx )
+            , ( "y", Encode.float dy )
+            ]
+        )
+
+
+{-| Rotate the coordinate system by the given angle in radians.
+
+    Canvas.Transform.rotate (degrees 45)
+-}
+rotate : Float -> Setting
+rotate angle =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "rotate" )
+            , ( "v", Encode.float angle )
+            ]
+        )
+
+
+{-| Scale the coordinate system by (sx, sy).
+
+    Canvas.Transform.scale 2 2
+-}
+scale : Float -> Float -> Setting
+scale sx sy =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "scale" )
+            , ( "x", Encode.float sx )
+            , ( "y", Encode.float sy )
+            ]
+        )
+
+
+{-| Apply a custom 2D transformation matrix.
+
+Parameters: a, b, c, d, e, f (same as canvas setTransform).
+
+    | a c e |
+    | b d f |
+    | 0 0 1 |
+
+    Canvas.Transform.transform 1 0 0 1 100 50
+-}
+transform : Float -> Float -> Float -> Float -> Float -> Float -> Setting
+transform a b c d e f =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "transform" )
+            , ( "a", Encode.float a )
+            , ( "b", Encode.float b )
+            , ( "cc", Encode.float c )
+            , ( "d", Encode.float d )
+            , ( "e", Encode.float e )
+            , ( "f", Encode.float f )
+            ]
+        )
+
+
+{-| Apply a rotation around a specific point.
+Equivalent to translate to the point, rotate, then translate back.
+
+    Canvas.Transform.rotateAround ( 100, 100 ) (degrees 45)
+-}
+rotateAround : Point -> Float -> Setting
+rotateAround ( px, py ) angle =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "rotateAround" )
+            , ( "x", Encode.float px )
+            , ( "y", Encode.float py )
+            , ( "v", Encode.float angle )
+            ]
+        )
+
+
+{-| Apply a scale centered on a specific point.
+Equivalent to translate to the point, scale, then translate back.
+
+    Canvas.Transform.scaleAround ( 100, 100 ) 2 2
+-}
+scaleAround : Point -> Float -> Float -> Setting
+scaleAround ( px, py ) sx sy =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "scaleAround" )
+            , ( "x", Encode.float px )
+            , ( "y", Encode.float py )
+            , ( "sx", Encode.float sx )
+            , ( "sy", Encode.float sy )
+            ]
+        )

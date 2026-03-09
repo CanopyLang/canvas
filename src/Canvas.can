@@ -1,0 +1,278 @@
+module Canvas exposing
+    ( Renderable(..)
+    , Setting(..)
+    , Texture(..)
+    , TextureInfo
+    , Point
+    , Error(..)
+    , toHtml
+    , shapes
+    , text
+    , image
+    , group
+    , clear
+    , encodeRenderable
+    , encodeSetting
+    , encodeRenderables
+    )
+
+{-| Declarative Canvas 2D drawing API for Canopy.
+
+Build drawing scenes as pure data and render them to a canvas element.
+The canvas automatically handles HiDPI (devicePixelRatio) scaling for
+sharp rendering on all displays.
+
+
+# Canvas Element
+
+@docs toHtml
+
+
+# Drawing
+
+@docs shapes, text, image, group, clear
+
+
+# Types
+
+@docs Renderable, Setting, Point, Texture, TextureInfo, Error
+
+-}
+
+import Html exposing (Html, Attribute)
+import Json.Encode as Encode
+import VirtualDom
+
+
+{-| A 2D point on the canvas (x, y). -}
+type alias Point =
+    ( Float, Float )
+
+
+{-| Something that can be drawn on the canvas.
+Created by `shapes`, `text`, `image`, `group`, and `clear`.
+-}
+type Renderable
+    = ShapesRenderable (List Setting) (List Encode.Value)
+    | TextRenderable (List Setting) Point String
+    | ImageRenderable (List Setting) Point Texture
+    | GroupRenderable (List Setting) (List Renderable)
+    | ClearRenderable Point Float Float
+    | ClippedImageRenderable (List Setting) Encode.Value Point Texture
+    | ScaledImageRenderable (List Setting) Encode.Value Encode.Value Texture
+    | SizedImageRenderable (List Setting) Point Float Float Texture
+
+
+{-| A setting that modifies how a Renderable is drawn.
+Settings control fill, stroke, transforms, and other drawing properties.
+Each setting is encoded as a JSON command for the rendering pipeline.
+-}
+type Setting
+    = SettingCommand Encode.Value
+
+
+{-| An image or texture that can be drawn on the canvas.
+Loaded via `Canvas.Image.loadFromUrl` and `Canvas.Image.toHtmlWith`.
+-}
+type Texture
+    = Texture TextureInfo Encode.Value
+
+
+{-| Information about a loaded texture. -}
+type alias TextureInfo =
+    { width : Float
+    , height : Float
+    }
+
+
+{-| Errors that can occur when interacting with the canvas DOM element. -}
+type Error
+    = CanvasNotFound String
+    | ImageDataError String
+
+
+{-| Create a canvas element with the given dimensions (width, height),
+HTML attributes, and a list of things to draw.
+The canvas automatically handles devicePixelRatio for sharp rendering.
+
+    Canvas.toHtml ( 800, 600 )
+        []
+        [ Canvas.clear ( 0, 0 ) 800 600
+        , Canvas.shapes [ Canvas.Style.fill (Canvas.Style.rgb 255 0 0) ]
+            [ Canvas.Shape.rect ( 10, 10 ) 100 50 ]
+        ]
+-}
+toHtml :
+    ( Int, Int )
+    -> List (Html.Attribute msg)
+    -> List Renderable
+    -> Html msg
+toHtml ( w, h ) attrs renderables =
+    let
+        widthAttr =
+            VirtualDom.attribute "width" (String.fromInt w)
+
+        heightAttr =
+            VirtualDom.attribute "height" (String.fromInt h)
+
+        commandsProp =
+            VirtualDom.property "canopyCanvasCommands"
+                (encodeRenderables renderables)
+
+        allAttrs =
+            widthAttr :: heightAttr :: commandsProp :: attrs
+    in
+    VirtualDom.node "canvas-element" allAttrs []
+
+
+{-| Encode a list of renderables as a JSON array. -}
+encodeRenderables : List Renderable -> Encode.Value
+encodeRenderables renderables =
+    Encode.list encodeRenderable renderables
+
+
+{-| Encode a single renderable as JSON. -}
+encodeRenderable : Renderable -> Encode.Value
+encodeRenderable renderable =
+    case renderable of
+        ShapesRenderable settings shapeValues ->
+            Encode.object
+                [ ( "t", Encode.string "shapes" )
+                , ( "s", Encode.list encodeSetting settings )
+                , ( "d", Encode.list identity shapeValues )
+                ]
+
+        TextRenderable settings ( x, y ) str ->
+            Encode.object
+                [ ( "t", Encode.string "text" )
+                , ( "s", Encode.list encodeSetting settings )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "d", Encode.string str )
+                ]
+
+        ImageRenderable settings ( x, y ) (Texture _ ref) ->
+            Encode.object
+                [ ( "t", Encode.string "image" )
+                , ( "s", Encode.list encodeSetting settings )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "d", ref )
+                ]
+
+        GroupRenderable settings children ->
+            Encode.object
+                [ ( "t", Encode.string "group" )
+                , ( "s", Encode.list encodeSetting settings )
+                , ( "d", Encode.list encodeRenderable children )
+                ]
+
+        ClearRenderable ( x, y ) w h ->
+            Encode.object
+                [ ( "t", Encode.string "clear" )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "w", Encode.float w )
+                , ( "h", Encode.float h )
+                ]
+
+        ClippedImageRenderable settings srcRect ( x, y ) (Texture _ ref) ->
+            Encode.object
+                [ ( "t", Encode.string "imageClipped" )
+                , ( "s", Encode.list encodeSetting settings )
+                , ( "src", srcRect )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "d", ref )
+                ]
+
+        ScaledImageRenderable settings srcRect destRect (Texture _ ref) ->
+            Encode.object
+                [ ( "t", Encode.string "imageScaled" )
+                , ( "s", Encode.list encodeSetting settings )
+                , ( "src", srcRect )
+                , ( "dst", destRect )
+                , ( "d", ref )
+                ]
+
+        SizedImageRenderable settings ( x, y ) w h (Texture _ ref) ->
+            Encode.object
+                [ ( "t", Encode.string "imageSized" )
+                , ( "s", Encode.list encodeSetting settings )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "w", Encode.float w )
+                , ( "h", Encode.float h )
+                , ( "d", ref )
+                ]
+
+
+{-| Encode a single setting as JSON. -}
+encodeSetting : Setting -> Encode.Value
+encodeSetting setting =
+    case setting of
+        SettingCommand value ->
+            value
+
+
+{-| Create shapes to draw with the given settings.
+All shapes in the list share the same settings.
+
+    Canvas.shapes
+        [ Canvas.Style.fill (Canvas.Style.rgb 255 0 0) ]
+        [ Canvas.Shape.encode (Canvas.Shape.rect ( 10, 10 ) 100 50) ]
+-}
+shapes : List Setting -> List Encode.Value -> Renderable
+shapes settings shapeValues =
+    ShapesRenderable settings shapeValues
+
+
+{-| Draw text with the given settings at the given position.
+
+    Canvas.text
+        [ Canvas.Style.fill (Canvas.Style.rgb 0 0 0)
+        , Canvas.Text.font { size = 24, family = "Helvetica" }
+        ]
+        ( 400, 300 )
+        "Hello, Canvas!"
+-}
+text : List Setting -> Point -> String -> Renderable
+text settings pos str =
+    TextRenderable settings pos str
+
+
+{-| Draw an image/texture with the given settings at the given position.
+
+    Canvas.image
+        [ Canvas.Transform.rotate (degrees 45) ]
+        ( 100, 100 )
+        texture
+-}
+image : List Setting -> Point -> Texture -> Renderable
+image settings pos tex =
+    ImageRenderable settings pos tex
+
+
+{-| Group multiple renderables so they share a single save/restore scope.
+Settings applied to the group affect all renderables within it.
+
+    Canvas.group
+        [ Canvas.Transform.translate 100 100
+        , Canvas.Style.alpha 0.5
+        ]
+        [ Canvas.shapes [] [ Canvas.Shape.encode (Canvas.Shape.rect ( 0, 0 ) 50 50) ]
+        , Canvas.text [] ( 0, 60 ) "Grouped"
+        ]
+-}
+group : List Setting -> List Renderable -> Renderable
+group settings children =
+    GroupRenderable settings children
+
+
+{-| Clear a rectangular area (erase to transparent).
+
+    Canvas.clear ( 0, 0 ) 800 600
+-}
+clear : Point -> Float -> Float -> Renderable
+clear pos w h =
+    ClearRenderable pos w h

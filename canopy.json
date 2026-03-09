@@ -1,0 +1,28 @@
+{
+    "type": "package",
+    "name": "canopy/canvas",
+    "summary": "Declarative Canvas 2D drawing API with shapes, text, gradients, transforms, and events",
+    "license": "BSD-3-Clause",
+    "version": "1.0.0",
+    "exposed-modules": {
+        "Canvas": [
+            "Canvas",
+            "Canvas.Shape",
+            "Canvas.Text",
+            "Canvas.Style",
+            "Canvas.Transform",
+            "Canvas.Image",
+            "Canvas.Events"
+        ]
+    },
+    "canopy-version": "0.19.0 <= v < 0.20.0",
+    "dependencies": {
+        "canopy/core": "1.0.0 <= v < 2.0.0",
+        "canopy/html": "1.0.0 <= v < 2.0.0",
+        "canopy/json": "1.0.0 <= v < 2.0.0",
+        "canopy/virtual-dom": "1.0.0 <= v < 2.0.0"
+    },
+    "test-dependencies": {
+        "canopy/test": "1.0.0 <= v < 2.0.0"
+    }
+}

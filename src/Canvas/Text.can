@@ -1,0 +1,230 @@
+module Canvas.Text exposing
+    ( TextAlign(..)
+    , TextBaseline(..)
+    , TextDirection(..)
+    , CanvasId(..)
+    , font
+    , fontRaw
+    , align
+    , baseLine
+    , direction
+    , maxWidth
+    , textAlignToString
+    , textBaselineToString
+    , textDirectionToString
+    )
+
+{-| Text drawing configuration for canvas.
+
+Provides font, alignment, baseline, and direction settings for
+text rendered with `Canvas.text`.
+
+
+# Font
+
+@docs font, fontRaw
+
+
+# Alignment
+
+@docs TextAlign, align
+
+
+# Baseline
+
+@docs TextBaseline, baseLine
+
+
+# Direction
+
+@docs TextDirection, direction
+
+
+# Size Constraint
+
+@docs maxWidth
+
+
+# Canvas Identification
+
+@docs CanvasId
+
+-}
+
+import Canvas exposing (Setting(..))
+import Json.Encode as Encode
+
+
+{-| Horizontal text alignment relative to the drawing point. -}
+type TextAlign
+    = Left
+    | Right
+    | Center
+    | Start
+    | End
+
+
+{-| Vertical text baseline. -}
+type TextBaseline
+    = Top
+    | Hanging
+    | Middle
+    | Alphabetic
+    | Ideographic
+    | Bottom
+
+
+{-| Text direction for bidirectional text rendering. -}
+type TextDirection
+    = LeftToRight
+    | RightToLeft
+    | Inherit
+
+
+{-| Opaque identifier for a canvas element, used by Tasks
+that need DOM access (e.g., `measureText`).
+-}
+type CanvasId
+    = CanvasId String
+
+
+{-| Set the font for text drawing. Size is in pixels.
+
+    Canvas.Text.font { size = 16, family = "monospace" }
+-}
+font : { size : Int, family : String } -> Setting
+font config =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "font" )
+            , ( "v", Encode.string (String.fromInt config.size ++ "px " ++ config.family) )
+            ]
+        )
+
+
+{-| Set the font with a full CSS font string for advanced formatting.
+
+    Canvas.Text.fontRaw "italic bold 24px Georgia"
+-}
+fontRaw : String -> Setting
+fontRaw str =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "font" )
+            , ( "v", Encode.string str )
+            ]
+        )
+
+
+{-| Set horizontal text alignment relative to the drawing point.
+
+    Canvas.Text.align Canvas.Text.Center
+-}
+align : TextAlign -> Setting
+align a =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "textAlign" )
+            , ( "v", Encode.string (textAlignToString a) )
+            ]
+        )
+
+
+{-| Set the vertical text baseline.
+
+    Canvas.Text.baseLine Canvas.Text.Middle
+-}
+baseLine : TextBaseline -> Setting
+baseLine b =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "textBaseline" )
+            , ( "v", Encode.string (textBaselineToString b) )
+            ]
+        )
+
+
+{-| Set the text direction for bidirectional text.
+
+    Canvas.Text.direction Canvas.Text.LeftToRight
+-}
+direction : TextDirection -> Setting
+direction d =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "direction" )
+            , ( "v", Encode.string (textDirectionToString d) )
+            ]
+        )
+
+
+{-| Set the maximum width for text rendering.
+Text will be scaled horizontally to fit within this width.
+
+    Canvas.Text.maxWidth 200
+-}
+maxWidth : Float -> Setting
+maxWidth w =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "maxWidth" )
+            , ( "v", Encode.float w )
+            ]
+        )
+
+
+{-| Convert a TextAlign value to its CSS string representation. -}
+textAlignToString : TextAlign -> String
+textAlignToString a =
+    case a of
+        Left ->
+            "left"
+
+        Right ->
+            "right"
+
+        Center ->
+            "center"
+
+        Start ->
+            "start"
+
+        End ->
+            "end"
+
+
+{-| Convert a TextBaseline value to its CSS string representation. -}
+textBaselineToString : TextBaseline -> String
+textBaselineToString b =
+    case b of
+        Top ->
+            "top"
+
+        Hanging ->
+            "hanging"
+
+        Middle ->
+            "middle"
+
+        Alphabetic ->
+            "alphabetic"
+
+        Ideographic ->
+            "ideographic"
+
+        Bottom ->
+            "bottom"
+
+
+{-| Convert a TextDirection value to its CSS string representation. -}
+textDirectionToString : TextDirection -> String
+textDirectionToString d =
+    case d of
+        LeftToRight ->
+            "ltr"
+
+        RightToLeft ->
+            "rtl"
+
+        Inherit ->
+            "inherit"

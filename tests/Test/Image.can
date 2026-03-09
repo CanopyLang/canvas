@@ -1,0 +1,633 @@
+module Test.Image exposing (main, tests)
+
+import Basics exposing (..)
+import Canvas exposing (Texture(..))
+import Canvas.Image as Image exposing (ImageData, Pixel, TextureSource(..))
+import Expect
+import Json.Decode
+import Json.Encode
+import Test exposing (..)
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Canvas.Image"
+        [ createImageDataTests
+        , mapPixelsTests
+        , grayscaleTests
+        , invertTests
+        , getPixelTests
+        , setPixelTests
+        , loadFromUrlTests
+        , textureInfoTests
+        , imageRenderableTests
+        , imageEncodeTests
+        , pixelRecordTests
+        , mapPixelsBrightenTests
+        , setPixelAdvancedTests
+        ]
+
+
+createImageDataTests : Test
+createImageDataTests =
+    describe "createImageData"
+        [ test "creates correct width" <|
+            \() ->
+                let
+                    imgData =
+                        Image.createImageData 10 5
+                in
+                Expect.equal 10 imgData.width
+        , test "creates correct height" <|
+            \() ->
+                let
+                    imgData =
+                        Image.createImageData 10 5
+                in
+                Expect.equal 5 imgData.height
+        , test "creates correct data length" <|
+            \() ->
+                let
+                    imgData =
+                        Image.createImageData 10 5
+                in
+                Expect.equal (10 * 5 * 4) (List.length imgData.data)
+        , test "all pixels are zero" <|
+            \() ->
+                let
+                    imgData =
+                        Image.createImageData 2 2
+                in
+                Expect.equal (List.repeat 16 0) imgData.data
+        , test "1x1 image" <|
+            \() ->
+                let
+                    imgData =
+                        Image.createImageData 1 1
+                in
+                Expect.equal [ 0, 0, 0, 0 ] imgData.data
+        ]
+
+
+mapPixelsTests : Test
+mapPixelsTests =
+    describe "mapPixels"
+        [ test "identity transform" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 100, 200, 50, 255 ] }
+
+                    result =
+                        Image.mapPixels (\px -> px) imgData
+                in
+                Expect.equal [ 100, 200, 50, 255 ] result.data
+        , test "doubles red channel" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 50, 100, 150, 255 ] }
+
+                    result =
+                        Image.mapPixels (\px -> { px | r = Basics.min 255 (px.r * 2) }) imgData
+                in
+                Expect.equal [ 100, 100, 150, 255 ] result.data
+        , test "processes multiple pixels" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 1, data = [ 10, 20, 30, 255, 40, 50, 60, 128 ] }
+
+                    result =
+                        Image.mapPixels (\px -> { r = px.r + 1, g = px.g + 1, b = px.b + 1, a = px.a }) imgData
+                in
+                Expect.equal [ 11, 21, 31, 255, 41, 51, 61, 128 ] result.data
+        , test "preserves dimensions" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 3, height = 2, data = List.repeat 24 0 }
+
+                    result =
+                        Image.mapPixels (\px -> px) imgData
+                in
+                Expect.equal ( 3, 2 ) ( result.width, result.height )
+        ]
+
+
+grayscaleTests : Test
+grayscaleTests =
+    describe "grayscale"
+        [ test "pure red becomes gray" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 255, 0, 0, 255 ] }
+
+                    result =
+                        Image.grayscale imgData
+
+                    expected =
+                        Basics.round (0.299 * 255)
+                in
+                Expect.equal [ expected, expected, expected, 255 ] result.data
+        , test "pure green becomes gray" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 0, 255, 0, 255 ] }
+
+                    result =
+                        Image.grayscale imgData
+
+                    expected =
+                        Basics.round (0.587 * 255)
+                in
+                Expect.equal [ expected, expected, expected, 255 ] result.data
+        , test "pure blue becomes gray" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 0, 0, 255, 255 ] }
+
+                    result =
+                        Image.grayscale imgData
+
+                    expected =
+                        Basics.round (0.114 * 255)
+                in
+                Expect.equal [ expected, expected, expected, 255 ] result.data
+        , test "preserves alpha" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 100, 100, 100, 128 ] }
+
+                    result =
+                        Image.grayscale imgData
+                in
+                case List.reverse result.data of
+                    a :: _ ->
+                        Expect.equal 128 a
+
+                    [] ->
+                        Expect.fail "Empty data"
+        , test "black stays black" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 0, 0, 0, 255 ] }
+
+                    result =
+                        Image.grayscale imgData
+                in
+                Expect.equal [ 0, 0, 0, 255 ] result.data
+        , test "white stays white" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 255, 255, 255, 255 ] }
+
+                    result =
+                        Image.grayscale imgData
+
+                    expected =
+                        Basics.round (0.299 * 255 + 0.587 * 255 + 0.114 * 255)
+                in
+                Expect.equal [ expected, expected, expected, 255 ] result.data
+        ]
+
+
+invertTests : Test
+invertTests =
+    describe "invert"
+        [ test "inverts black to white" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 0, 0, 0, 255 ] }
+
+                    result =
+                        Image.invert imgData
+                in
+                Expect.equal [ 255, 255, 255, 255 ] result.data
+        , test "inverts white to black" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 255, 255, 255, 255 ] }
+
+                    result =
+                        Image.invert imgData
+                in
+                Expect.equal [ 0, 0, 0, 255 ] result.data
+        , test "preserves alpha" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 100, 150, 200, 128 ] }
+
+                    result =
+                        Image.invert imgData
+                in
+                Expect.equal [ 155, 105, 55, 128 ] result.data
+        , test "double invert is identity" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 42, 137, 200, 255 ] }
+
+                    result =
+                        Image.invert (Image.invert imgData)
+                in
+                Expect.equal imgData.data result.data
+        , test "inverts multiple pixels" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 1, data = [ 10, 20, 30, 255, 200, 100, 50, 128 ] }
+
+                    result =
+                        Image.invert imgData
+                in
+                Expect.equal [ 245, 235, 225, 255, 55, 155, 205, 128 ] result.data
+        ]
+
+
+getPixelTests : Test
+getPixelTests =
+    describe "getPixel"
+        [ test "gets first pixel" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 2, data = [ 10, 20, 30, 255, 40, 50, 60, 128, 70, 80, 90, 200, 100, 110, 120, 64 ] }
+                in
+                Expect.equal (Just { r = 10, g = 20, b = 30, a = 255 }) (Image.getPixel 0 0 imgData)
+        , test "gets pixel at (1,0)" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 2, data = [ 10, 20, 30, 255, 40, 50, 60, 128, 70, 80, 90, 200, 100, 110, 120, 64 ] }
+                in
+                Expect.equal (Just { r = 40, g = 50, b = 60, a = 128 }) (Image.getPixel 1 0 imgData)
+        , test "gets pixel at (0,1)" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 2, data = [ 10, 20, 30, 255, 40, 50, 60, 128, 70, 80, 90, 200, 100, 110, 120, 64 ] }
+                in
+                Expect.equal (Just { r = 70, g = 80, b = 90, a = 200 }) (Image.getPixel 0 1 imgData)
+        , test "gets pixel at (1,1)" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 2, data = [ 10, 20, 30, 255, 40, 50, 60, 128, 70, 80, 90, 200, 100, 110, 120, 64 ] }
+                in
+                Expect.equal (Just { r = 100, g = 110, b = 120, a = 64 }) (Image.getPixel 1 1 imgData)
+        , test "out of bounds x returns Nothing" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 2, data = List.repeat 16 0 }
+                in
+                Expect.equal Nothing (Image.getPixel 2 0 imgData)
+        , test "out of bounds y returns Nothing" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 2, data = List.repeat 16 0 }
+                in
+                Expect.equal Nothing (Image.getPixel 0 2 imgData)
+        , test "negative x returns Nothing" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 2, data = List.repeat 16 0 }
+                in
+                Expect.equal Nothing (Image.getPixel -1 0 imgData)
+        , test "negative y returns Nothing" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 2, data = List.repeat 16 0 }
+                in
+                Expect.equal Nothing (Image.getPixel 0 -1 imgData)
+        ]
+
+
+setPixelTests : Test
+setPixelTests =
+    describe "setPixel"
+        [ test "sets first pixel" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 1, data = [ 0, 0, 0, 0, 0, 0, 0, 0 ] }
+
+                    result =
+                        Image.setPixel 0 0 { r = 255, g = 128, b = 64, a = 255 } imgData
+                in
+                Expect.equal [ 255, 128, 64, 255, 0, 0, 0, 0 ] result.data
+        , test "sets second pixel" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 2, height = 1, data = [ 0, 0, 0, 0, 0, 0, 0, 0 ] }
+
+                    result =
+                        Image.setPixel 1 0 { r = 100, g = 200, b = 50, a = 128 } imgData
+                in
+                Expect.equal [ 0, 0, 0, 0, 100, 200, 50, 128 ] result.data
+        , test "out of bounds returns unchanged" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 10, 20, 30, 40 ] }
+
+                    result =
+                        Image.setPixel 5 5 { r = 255, g = 255, b = 255, a = 255 } imgData
+                in
+                Expect.equal [ 10, 20, 30, 40 ] result.data
+        , test "negative coords returns unchanged" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 10, 20, 30, 40 ] }
+
+                    result =
+                        Image.setPixel -1 0 { r = 255, g = 255, b = 255, a = 255 } imgData
+                in
+                Expect.equal [ 10, 20, 30, 40 ] result.data
+        ]
+
+
+loadFromUrlTests : Test
+loadFromUrlTests =
+    describe "loadFromUrl"
+        [ test "creates TextureUrl" <|
+            \() ->
+                case Image.loadFromUrl "sprite.png" of
+                    TextureUrl url ->
+                        Expect.equal "sprite.png" url
+        ]
+
+
+textureInfoTests : Test
+textureInfoTests =
+    describe "textureInfo"
+        [ test "extracts width" <|
+            \() ->
+                let
+                    tex =
+                        Texture { width = 100, height = 200 } Json.Encode.null
+
+                    info =
+                        Image.textureInfo tex
+                in
+                Expect.within (Expect.Absolute 0.001) 100 info.width
+        , test "extracts height" <|
+            \() ->
+                let
+                    tex =
+                        Texture { width = 100, height = 200 } Json.Encode.null
+
+                    info =
+                        Image.textureInfo tex
+                in
+                Expect.within (Expect.Absolute 0.001) 200 info.height
+        ]
+
+
+imageRenderableTests : Test
+imageRenderableTests =
+    describe "image renderables"
+        [ test "imageClipped creates renderable" <|
+            \() ->
+                let
+                    tex =
+                        Texture { width = 64, height = 64 } Json.Encode.null
+
+                    r =
+                        Image.imageClipped []
+                            { sourceX = 0, sourceY = 0, sourceWidth = 32, sourceHeight = 32 }
+                            ( 100, 100 )
+                            tex
+                in
+                case r of
+                    Canvas.ClippedImageRenderable _ _ _ _ ->
+                        Expect.pass
+
+                    _ ->
+                        Expect.fail "Expected ClippedImageRenderable"
+        , test "imageScaled creates renderable" <|
+            \() ->
+                let
+                    tex =
+                        Texture { width = 64, height = 64 } Json.Encode.null
+
+                    r =
+                        Image.imageScaled []
+                            { sourceX = 0, sourceY = 0, sourceWidth = 32, sourceHeight = 32 }
+                            { destX = 0, destY = 0, destWidth = 64, destHeight = 64 }
+                            tex
+                in
+                case r of
+                    Canvas.ScaledImageRenderable _ _ _ _ ->
+                        Expect.pass
+
+                    _ ->
+                        Expect.fail "Expected ScaledImageRenderable"
+        , test "imageSized creates renderable" <|
+            \() ->
+                let
+                    tex =
+                        Texture { width = 100, height = 100 } Json.Encode.null
+
+                    r =
+                        Image.imageSized [] ( 50, 50 ) 200 150 tex
+                in
+                case r of
+                    Canvas.SizedImageRenderable _ _ _ _ _ ->
+                        Expect.pass
+
+                    _ ->
+                        Expect.fail "Expected SizedImageRenderable"
+        , test "image creates ImageRenderable" <|
+            \() ->
+                let
+                    tex =
+                        Texture { width = 100, height = 100 } Json.Encode.null
+
+                    r =
+                        Canvas.image [] ( 50, 50 ) tex
+                in
+                case r of
+                    Canvas.ImageRenderable _ _ _ ->
+                        Expect.pass
+
+                    _ ->
+                        Expect.fail "Expected ImageRenderable"
+        ]
+
+
+pixelRecordTests : Test
+pixelRecordTests =
+    describe "Pixel record"
+        [ test "create pixel" <|
+            \() ->
+                let
+                    px : Pixel
+                    px =
+                        { r = 255, g = 128, b = 64, a = 200 }
+                in
+                Expect.equal ( 255, 128 ) ( px.r, px.g )
+        , test "pixel alpha" <|
+            \() ->
+                let
+                    px : Pixel
+                    px =
+                        { r = 0, g = 0, b = 0, a = 128 }
+                in
+                Expect.equal 128 px.a
+        ]
+
+
+mapPixelsBrightenTests : Test
+mapPixelsBrightenTests =
+    describe "mapPixels advanced"
+        [ test "set all channels to zero" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 100, 200, 50, 255 ] }
+
+                    result =
+                        Image.mapPixels (\_ -> { r = 0, g = 0, b = 0, a = 0 }) imgData
+                in
+                Expect.equal [ 0, 0, 0, 0 ] result.data
+        , test "swap channels" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 1, height = 1, data = [ 10, 20, 30, 255 ] }
+
+                    result =
+                        Image.mapPixels (\px -> { r = px.b, g = px.r, b = px.g, a = px.a }) imgData
+                in
+                Expect.equal [ 30, 10, 20, 255 ] result.data
+        , test "empty image data" <|
+            \() ->
+                let
+                    imgData =
+                        { width = 0, height = 0, data = [] }
+
+                    result =
+                        Image.mapPixels (\px -> px) imgData
+                in
+                Expect.equal [] result.data
+        ]
+
+
+setPixelAdvancedTests : Test
+setPixelAdvancedTests =
+    describe "setPixel advanced"
+        [ test "set pixel in row 1" <|
+            \() ->
+                let
+                    imgData =
+                        Image.createImageData 2 2
+
+                    result =
+                        Image.setPixel 1 1 { r = 200, g = 100, b = 50, a = 255 } imgData
+                in
+                Expect.equal (Just { r = 200, g = 100, b = 50, a = 255 }) (Image.getPixel 1 1 result)
+        , test "set then get roundtrip" <|
+            \() ->
+                let
+                    imgData =
+                        Image.createImageData 3 3
+
+                    result =
+                        Image.setPixel 2 2 { r = 42, g = 137, b = 200, a = 128 } imgData
+                in
+                Expect.equal (Just { r = 42, g = 137, b = 200, a = 128 }) (Image.getPixel 2 2 result)
+        ]
+
+
+imageEncodeTests : Test
+imageEncodeTests =
+    describe "image encode"
+        [ test "image encodes type" <|
+            \() ->
+                let
+                    tex =
+                        Texture { width = 100, height = 100 } Json.Encode.null
+
+                    encoded =
+                        Canvas.encodeRenderable (Canvas.image [] ( 50, 50 ) tex)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "t" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "image") result
+        , test "imageClipped encodes type" <|
+            \() ->
+                let
+                    tex =
+                        Texture { width = 64, height = 64 } Json.Encode.null
+
+                    r =
+                        Image.imageClipped []
+                            { sourceX = 0, sourceY = 0, sourceWidth = 32, sourceHeight = 32 }
+                            ( 10, 20 )
+                            tex
+
+                    encoded =
+                        Canvas.encodeRenderable r
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "t" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "imageClipped") result
+        , test "imageScaled encodes type" <|
+            \() ->
+                let
+                    tex =
+                        Texture { width = 64, height = 64 } Json.Encode.null
+
+                    r =
+                        Image.imageScaled []
+                            { sourceX = 0, sourceY = 0, sourceWidth = 32, sourceHeight = 32 }
+                            { destX = 0, destY = 0, destWidth = 64, destHeight = 64 }
+                            tex
+
+                    encoded =
+                        Canvas.encodeRenderable r
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "t" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "imageScaled") result
+        , test "imageSized encodes type" <|
+            \() ->
+                let
+                    tex =
+                        Texture { width = 100, height = 100 } Json.Encode.null
+
+                    r =
+                        Image.imageSized [] ( 50, 50 ) 200 150 tex
+
+                    encoded =
+                        Canvas.encodeRenderable r
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "t" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "imageSized") result
+        ]

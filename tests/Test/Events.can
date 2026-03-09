@@ -1,0 +1,133 @@
+module Test.Events exposing (main, tests)
+
+import Basics exposing (..)
+import Canvas.Events as Events exposing (CanvasPoint)
+import Expect
+import Html
+import Test exposing (..)
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Canvas.Events"
+        [ canvasPointTests
+        , eventCreationTests
+        ]
+
+
+canvasPointTests : Test
+canvasPointTests =
+    describe "CanvasPoint"
+        [ test "has x and y" <|
+            \() ->
+                let
+                    pt : CanvasPoint
+                    pt =
+                        { x = 150.5, y = 200.3 }
+                in
+                Expect.equal ( 150.5, 200.3 ) ( pt.x, pt.y )
+        , test "origin point" <|
+            \() ->
+                let
+                    pt : CanvasPoint
+                    pt =
+                        { x = 0, y = 0 }
+                in
+                Expect.equal ( 0, 0 ) ( pt.x, pt.y )
+        , test "negative coordinates" <|
+            \() ->
+                let
+                    pt : CanvasPoint
+                    pt =
+                        { x = -10.5, y = -20.3 }
+                in
+                Expect.equal ( -10.5, -20.3 ) ( pt.x, pt.y )
+        ]
+
+
+eventCreationTests : Test
+eventCreationTests =
+    describe "event attribute creation"
+        [ test "onClick creates an attribute" <|
+            \() ->
+                let
+                    _ =
+                        Events.onClick (\_ -> "clicked")
+                in
+                Expect.pass
+        , test "onMouseDown creates an attribute" <|
+            \() ->
+                let
+                    _ =
+                        Events.onMouseDown (\_ -> "down")
+                in
+                Expect.pass
+        , test "onMouseUp creates an attribute" <|
+            \() ->
+                let
+                    _ =
+                        Events.onMouseUp (\_ -> "up")
+                in
+                Expect.pass
+        , test "onMouseMove creates an attribute" <|
+            \() ->
+                let
+                    _ =
+                        Events.onMouseMove (\_ -> "move")
+                in
+                Expect.pass
+        , test "onMouseEnter creates an attribute" <|
+            \() ->
+                let
+                    _ =
+                        Events.onMouseEnter (\_ -> "enter")
+                in
+                Expect.pass
+        , test "onMouseLeave creates an attribute" <|
+            \() ->
+                let
+                    _ =
+                        Events.onMouseLeave "left"
+                in
+                Expect.pass
+        , test "onTouchStart creates an attribute" <|
+            \() ->
+                let
+                    _ =
+                        Events.onTouchStart (\_ -> "touchstart")
+                in
+                Expect.pass
+        , test "onTouchMove creates an attribute" <|
+            \() ->
+                let
+                    _ =
+                        Events.onTouchMove (\_ -> "touchmove")
+                in
+                Expect.pass
+        , test "onTouchEnd creates an attribute" <|
+            \() ->
+                let
+                    _ =
+                        Events.onTouchEnd (\_ -> "touchend")
+                in
+                Expect.pass
+        , test "onTouchCancel creates an attribute" <|
+            \() ->
+                let
+                    _ =
+                        Events.onTouchCancel "cancelled"
+                in
+                Expect.pass
+        , test "onWheel creates an attribute" <|
+            \() ->
+                let
+                    _ =
+                        Events.onWheel (\_ -> "wheeled")
+                in
+                Expect.pass
+        ]

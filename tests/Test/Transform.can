@@ -1,0 +1,201 @@
+module Test.Transform exposing (main, tests)
+
+import Basics exposing (..)
+import Canvas exposing (Setting(..))
+import Canvas.Transform as Transform
+import Expect
+import Json.Decode
+import Test exposing (..)
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Canvas.Transform"
+        [ translateTests
+        , rotateTests
+        , scaleTests
+        , transformTests
+        , rotateAroundTests
+        , scaleAroundTests
+        ]
+
+
+translateTests : Test
+translateTests =
+    describe "translate"
+        [ test "creates translate setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.translate 100 50
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "translate") result
+        , test "translate x value" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.translate 100 50
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "x" Json.Decode.float) val
+                in
+                Expect.equal (Ok 100) result
+        , test "translate y value" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.translate 100 50
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "y" Json.Decode.float) val
+                in
+                Expect.equal (Ok 50) result
+        ]
+
+
+rotateTests : Test
+rotateTests =
+    describe "rotate"
+        [ test "creates rotate setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.rotate 1.5708
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "rotate") result
+        , test "rotate angle value" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.rotate 3.14
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.float) val
+                in
+                Expect.equal (Ok 3.14) result
+        ]
+
+
+scaleTests : Test
+scaleTests =
+    describe "scale"
+        [ test "creates scale setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.scale 2 3
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "scale") result
+        , test "scale x value" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.scale 2.5 1.5
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "x" Json.Decode.float) val
+                in
+                Expect.equal (Ok 2.5) result
+        ]
+
+
+transformTests : Test
+transformTests =
+    describe "transform"
+        [ test "creates transform setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.transform 1 0 0 1 100 50
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "transform") result
+        , test "transform a value" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.transform 2 0 0 1 0 0
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "a" Json.Decode.float) val
+                in
+                Expect.equal (Ok 2) result
+        , test "transform e value" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.transform 1 0 0 1 100 50
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "e" Json.Decode.float) val
+                in
+                Expect.equal (Ok 100) result
+        ]
+
+
+rotateAroundTests : Test
+rotateAroundTests =
+    describe "rotateAround"
+        [ test "creates rotateAround setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.rotateAround ( 100, 100 ) 1.57
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "rotateAround") result
+        , test "rotateAround center x" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.rotateAround ( 150, 200 ) 1.57
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "x" Json.Decode.float) val
+                in
+                Expect.equal (Ok 150) result
+        ]
+
+
+scaleAroundTests : Test
+scaleAroundTests =
+    describe "scaleAround"
+        [ test "creates scaleAround setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.scaleAround ( 100, 100 ) 2 2
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "scaleAround") result
+        , test "scaleAround sx value" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Transform.scaleAround ( 100, 100 ) 3 2
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "sx" Json.Decode.float) val
+                in
+                Expect.equal (Ok 3) result
+        ]

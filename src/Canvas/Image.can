@@ -1,0 +1,373 @@
+module Canvas.Image exposing
+    ( TextureSource(..)
+    , ImageData
+    , Pixel
+    , toHtmlWith
+    , loadFromUrl
+    , textureInfo
+    , imageClipped
+    , imageScaled
+    , imageSized
+    , createImageData
+    , mapPixels
+    , grayscale
+    , invert
+    , getPixel
+    , setPixel
+    )
+
+{-| Image drawing and pixel manipulation for canvas.
+
+Provides texture loading, image drawing with cropping and scaling,
+and per-pixel manipulation utilities.
+
+
+# Texture Loading
+
+@docs TextureSource, loadFromUrl, toHtmlWith, textureInfo
+
+
+# Image Drawing
+
+@docs imageClipped, imageScaled, imageSized
+
+
+# Pixel Manipulation
+
+@docs ImageData, Pixel, createImageData, mapPixels, grayscale, invert, getPixel, setPixel
+
+-}
+
+import Canvas exposing (Point, Renderable(..), Setting, Texture(..), TextureInfo)
+import Html exposing (Html, Attribute)
+import Json.Encode as Encode
+import VirtualDom
+
+foreign import javascript "external/canvas.js" as CanvasFFI
+
+
+{-| Source for loading a texture into the canvas. -}
+type TextureSource
+    = TextureUrl String
+
+
+{-| Raw pixel data from a canvas region.
+Pixels are stored as a flat list of RGBA values (0-255 each).
+Length = width * height * 4.
+-}
+type alias ImageData =
+    { width : Int
+    , height : Int
+    , data : List Int
+    }
+
+
+{-| A single pixel with red, green, blue, and alpha channels (0-255 each). -}
+type alias Pixel =
+    { r : Int
+    , g : Int
+    , b : Int
+    , a : Int
+    }
+
+
+{-| Load textures when the canvas is created.
+Textures are loaded asynchronously; the msg provides the loaded textures.
+
+    Canvas.Image.toHtmlWith
+        { textures = [ Canvas.Image.loadFromUrl "sprite.png" ]
+        , onLoad = TexturesLoaded
+        }
+        ( 800, 600 )
+        []
+        (renderWithTextures model.textures)
+-}
+toHtmlWith :
+    { textures : List TextureSource
+    , onLoad : List ( TextureSource, Maybe Texture ) -> msg
+    }
+    -> ( Int, Int )
+    -> List (Html.Attribute msg)
+    -> List Renderable
+    -> Html msg
+toHtmlWith config ( w, h ) attrs renderables =
+    let
+        widthAttr =
+            VirtualDom.attribute "width" (String.fromInt w)
+
+        heightAttr =
+            VirtualDom.attribute "height" (String.fromInt h)
+
+        commandsProp =
+            VirtualDom.property "canopyCanvasCommands"
+                (Canvas.encodeRenderables renderables)
+
+        texturesProp =
+            VirtualDom.property "canopyCanvasTextures"
+                (Encode.list encodeTextureSource config.textures)
+
+        loadHandler =
+            CanvasFFI.onTexturesLoaded config.onLoad
+
+        allAttrs =
+            widthAttr
+                :: heightAttr
+                :: commandsProp
+                :: texturesProp
+                :: loadHandler
+                :: attrs
+    in
+    VirtualDom.node "canvas-element" allAttrs []
+
+
+{-| Create a texture source from a URL.
+
+    Canvas.Image.loadFromUrl "sprite.png"
+-}
+loadFromUrl : String -> TextureSource
+loadFromUrl url =
+    TextureUrl url
+
+
+{-| Get information about a loaded texture (width, height). -}
+textureInfo : Texture -> TextureInfo
+textureInfo (Texture info _) =
+    info
+
+
+{-| Draw a portion of a texture (cropping).
+
+    Canvas.Image.imageClipped
+        [ Canvas.Style.alpha 0.8 ]
+        { sourceX = 0, sourceY = 0, sourceWidth = 64, sourceHeight = 64 }
+        ( 100, 100 )
+        spriteSheet
+-}
+imageClipped :
+    List Setting
+    -> { sourceX : Float
+       , sourceY : Float
+       , sourceWidth : Float
+       , sourceHeight : Float
+       }
+    -> Point
+    -> Texture
+    -> Renderable
+imageClipped settings src pos tex =
+    let
+        srcEncoded =
+            Encode.object
+                [ ( "sx", Encode.float src.sourceX )
+                , ( "sy", Encode.float src.sourceY )
+                , ( "sw", Encode.float src.sourceWidth )
+                , ( "sh", Encode.float src.sourceHeight )
+                ]
+    in
+    ClippedImageRenderable settings srcEncoded pos tex
+
+
+{-| Draw a portion of a texture scaled to a destination rectangle.
+
+    Canvas.Image.imageScaled []
+        { sourceX = 0, sourceY = 0, sourceWidth = 64, sourceHeight = 64 }
+        { destX = 100, destY = 100, destWidth = 128, destHeight = 128 }
+        spriteSheet
+-}
+imageScaled :
+    List Setting
+    -> { sourceX : Float
+       , sourceY : Float
+       , sourceWidth : Float
+       , sourceHeight : Float
+       }
+    -> { destX : Float
+       , destY : Float
+       , destWidth : Float
+       , destHeight : Float
+       }
+    -> Texture
+    -> Renderable
+imageScaled settings src dst tex =
+    let
+        srcEncoded =
+            Encode.object
+                [ ( "sx", Encode.float src.sourceX )
+                , ( "sy", Encode.float src.sourceY )
+                , ( "sw", Encode.float src.sourceWidth )
+                , ( "sh", Encode.float src.sourceHeight )
+                ]
+
+        dstEncoded =
+            Encode.object
+                [ ( "dx", Encode.float dst.destX )
+                , ( "dy", Encode.float dst.destY )
+                , ( "dw", Encode.float dst.destWidth )
+                , ( "dh", Encode.float dst.destHeight )
+                ]
+    in
+    ScaledImageRenderable settings srcEncoded dstEncoded tex
+
+
+{-| Draw a texture at a point, scaled to specific dimensions.
+
+    Canvas.Image.imageSized [] ( 100, 100 ) 200 150 myTexture
+-}
+imageSized : List Setting -> Point -> Float -> Float -> Texture -> Renderable
+imageSized settings pos w h tex =
+    SizedImageRenderable settings pos w h tex
+
+
+{-| Create a blank ImageData with all pixels transparent black.
+
+    Canvas.Image.createImageData 100 100
+-}
+createImageData : Int -> Int -> ImageData
+createImageData w h =
+    { width = w
+    , height = h
+    , data = List.repeat (w * h * 4) 0
+    }
+
+
+{-| Apply a per-pixel transformation to ImageData.
+The function receives a Pixel record and returns a Pixel record.
+
+    brightened =
+        Canvas.Image.mapPixels
+            (\px ->
+                { r = Basics.min 255 (px.r + 20)
+                , g = Basics.min 255 (px.g + 20)
+                , b = Basics.min 255 (px.b + 20)
+                , a = px.a
+                }
+            )
+            imageData
+-}
+mapPixels :
+    (Pixel -> Pixel)
+    -> ImageData
+    -> ImageData
+mapPixels fn imgData =
+    let
+        processPixels pixels acc =
+            case pixels of
+                r :: g :: b :: a :: rest ->
+                    let
+                        result =
+                            fn { r = r, g = g, b = b, a = a }
+                    in
+                    processPixels rest (result.a :: result.b :: result.g :: result.r :: acc)
+
+                _ ->
+                    List.reverse acc
+    in
+    { width = imgData.width
+    , height = imgData.height
+    , data = processPixels imgData.data []
+    }
+
+
+{-| Convert ImageData to grayscale using luminance weighting.
+
+    gray = Canvas.Image.grayscale imageData
+-}
+grayscale : ImageData -> ImageData
+grayscale imgData =
+    mapPixels
+        (\px ->
+            let
+                lum =
+                    Basics.round (0.299 * Basics.toFloat px.r + 0.587 * Basics.toFloat px.g + 0.114 * Basics.toFloat px.b)
+            in
+            { r = lum, g = lum, b = lum, a = px.a }
+        )
+        imgData
+
+
+{-| Invert the colors of ImageData.
+
+    inverted = Canvas.Image.invert imageData
+-}
+invert : ImageData -> ImageData
+invert imgData =
+    mapPixels
+        (\px ->
+            { r = 255 - px.r, g = 255 - px.g, b = 255 - px.b, a = px.a }
+        )
+        imgData
+
+
+{-| Get the RGBA values of a pixel at coordinates (x, y).
+Returns Nothing if coordinates are out of bounds.
+
+    Canvas.Image.getPixel 10 20 imageData
+-}
+getPixel : Int -> Int -> ImageData -> Maybe Pixel
+getPixel x y imgData =
+    if x < 0 || x >= imgData.width || y < 0 || y >= imgData.height then
+        Nothing
+    else
+        let
+            idx =
+                (y * imgData.width + x) * 4
+        in
+        getPixelAtIndex idx imgData.data
+
+
+{-| Extract RGBA from flat list at a given index. -}
+getPixelAtIndex : Int -> List Int -> Maybe Pixel
+getPixelAtIndex idx pixels =
+    let
+        dropped =
+            List.drop idx pixels
+    in
+    case dropped of
+        r :: g :: b :: a :: _ ->
+            Just { r = r, g = g, b = b, a = a }
+
+        _ ->
+            Nothing
+
+
+{-| Set the RGBA values of a pixel at coordinates (x, y).
+Returns the original ImageData unchanged if coordinates are out of bounds.
+
+    Canvas.Image.setPixel 10 20 { r = 255, g = 0, b = 0, a = 255 } imageData
+-}
+setPixel : Int -> Int -> Pixel -> ImageData -> ImageData
+setPixel x y px imgData =
+    if x < 0 || x >= imgData.width || y < 0 || y >= imgData.height then
+        imgData
+    else
+        let
+            idx =
+                (y * imgData.width + x) * 4
+
+            newData =
+                setPixelInList idx px.r px.g px.b px.a imgData.data
+        in
+        { imgData | data = newData }
+
+
+{-| Replace 4 values starting at the given index in a flat pixel list. -}
+setPixelInList : Int -> Int -> Int -> Int -> Int -> List Int -> List Int
+setPixelInList idx r g b a pixels =
+    let
+        before =
+            List.take idx pixels
+
+        after =
+            List.drop (idx + 4) pixels
+    in
+    before ++ [ r, g, b, a ] ++ after
+
+
+{-| Encode a TextureSource as JSON. -}
+encodeTextureSource : TextureSource -> Encode.Value
+encodeTextureSource src =
+    case src of
+        TextureUrl url ->
+            Encode.object
+                [ ( "type", Encode.string "url" )
+                , ( "url", Encode.string url )
+                ]

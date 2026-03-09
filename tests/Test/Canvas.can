@@ -1,0 +1,369 @@
+module Test.Canvas exposing (main, tests)
+
+import Basics exposing (..)
+import Canvas exposing (Error(..), Point, Renderable(..), Setting(..), Texture(..), TextureInfo)
+import Canvas.Shape as Shape
+import Canvas.Style as Style
+import Canvas.Transform as Transform
+import Expect
+import Json.Decode
+import Json.Encode as Encode
+import Test exposing (..)
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Canvas"
+        [ renderableTests
+        , settingEncodingTests
+        , clearTests
+        , groupTests
+        , encodeRenderableTests
+        , toHtmlTests
+        , errorTests
+        , textureInfoTests
+        ]
+
+
+renderableTests : Test
+renderableTests =
+    describe "renderable constructors"
+        [ test "shapes creates ShapesRenderable" <|
+            \() ->
+                case Canvas.shapes [] [] of
+                    ShapesRenderable settings shapeVals ->
+                        Expect.equal ( 0, 0 ) ( List.length settings, List.length shapeVals )
+
+                    _ ->
+                        Expect.fail "Expected ShapesRenderable"
+        , test "text creates TextRenderable position" <|
+            \() ->
+                case Canvas.text [] ( 100, 200 ) "hello" of
+                    TextRenderable _ ( x, y ) _ ->
+                        Expect.equal ( 100, 200 ) ( x, y )
+
+                    _ ->
+                        Expect.fail "Expected TextRenderable"
+        , test "text creates TextRenderable string" <|
+            \() ->
+                case Canvas.text [] ( 100, 200 ) "hello" of
+                    TextRenderable _ _ str ->
+                        Expect.equal "hello" str
+
+                    _ ->
+                        Expect.fail "Expected TextRenderable"
+        , test "shapes with settings" <|
+            \() ->
+                let
+                    r =
+                        Canvas.shapes
+                            [ Style.fill (Style.rgb 255 0 0)
+                            , Style.lineWidth 2
+                            ]
+                            [ Shape.encode (Shape.rect ( 0, 0 ) 100 50) ]
+                in
+                case r of
+                    ShapesRenderable settings shapeVals ->
+                        Expect.equal ( 2, 1 ) ( List.length settings, List.length shapeVals )
+
+                    _ ->
+                        Expect.fail "Expected ShapesRenderable"
+        ]
+
+
+settingEncodingTests : Test
+settingEncodingTests =
+    describe "encodeSetting"
+        [ test "SettingCommand encodes as its value" <|
+            \() ->
+                let
+                    setting =
+                        Style.lineWidth 5
+
+                    encoded =
+                        Canvas.encodeSetting setting
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "lineWidth") result
+        ]
+
+
+clearTests : Test
+clearTests =
+    describe "clear"
+        [ test "creates ClearRenderable position" <|
+            \() ->
+                case Canvas.clear ( 0, 0 ) 800 600 of
+                    ClearRenderable ( x, y ) _ _ ->
+                        Expect.equal ( 0, 0 ) ( x, y )
+
+                    _ ->
+                        Expect.fail "Expected ClearRenderable"
+        , test "creates ClearRenderable size" <|
+            \() ->
+                case Canvas.clear ( 0, 0 ) 800 600 of
+                    ClearRenderable _ w h ->
+                        Expect.equal ( 800, 600 ) ( w, h )
+
+                    _ ->
+                        Expect.fail "Expected ClearRenderable"
+        , test "clear with offset position" <|
+            \() ->
+                case Canvas.clear ( 10, 20 ) 100 50 of
+                    ClearRenderable ( x, y ) _ _ ->
+                        Expect.equal ( 10, 20 ) ( x, y )
+
+                    _ ->
+                        Expect.fail "Expected ClearRenderable"
+        , test "clear with offset size" <|
+            \() ->
+                case Canvas.clear ( 10, 20 ) 100 50 of
+                    ClearRenderable _ w h ->
+                        Expect.equal ( 100, 50 ) ( w, h )
+
+                    _ ->
+                        Expect.fail "Expected ClearRenderable"
+        ]
+
+
+groupTests : Test
+groupTests =
+    describe "group"
+        [ test "creates GroupRenderable" <|
+            \() ->
+                case Canvas.group [] [] of
+                    GroupRenderable settings children ->
+                        Expect.equal ( 0, 0 ) ( List.length settings, List.length children )
+
+                    _ ->
+                        Expect.fail "Expected GroupRenderable"
+        , test "group with children" <|
+            \() ->
+                case Canvas.group [ Transform.translate 100 100 ] [ Canvas.clear ( 0, 0 ) 50 50, Canvas.text [] ( 0, 0 ) "hi" ] of
+                    GroupRenderable settings children ->
+                        Expect.equal ( 1, 2 ) ( List.length settings, List.length children )
+
+                    _ ->
+                        Expect.fail "Expected GroupRenderable"
+        ]
+
+
+encodeRenderableTests : Test
+encodeRenderableTests =
+    describe "encodeRenderable"
+        [ test "clear encodes type" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderable (Canvas.clear ( 0, 0 ) 800 600)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "t" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "clear") result
+        , test "clear encodes x" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderable (Canvas.clear ( 10, 20 ) 300 400)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "x" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 10) result
+        , test "clear encodes y" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderable (Canvas.clear ( 10, 20 ) 300 400)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "y" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 20) result
+        , test "clear encodes w" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderable (Canvas.clear ( 10, 20 ) 300 400)
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "w" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 300) result
+        , test "shapes encodes type" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderable (Canvas.shapes [] [])
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "t" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "shapes") result
+        , test "text encodes type" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderable (Canvas.text [] ( 100, 200 ) "hello")
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "t" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "text") result
+        , test "text encodes content" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderable (Canvas.text [] ( 100, 200 ) "hello world")
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "d" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "hello world") result
+        , test "text encodes x" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderable (Canvas.text [] ( 50, 75 ) "test")
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "x" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 50) result
+        , test "text encodes y" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderable (Canvas.text [] ( 50, 75 ) "test")
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "y" Json.Decode.float) encoded
+                in
+                Expect.equal (Ok 75) result
+        , test "group encodes type" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderable (Canvas.group [] [])
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "t" Json.Decode.string) encoded
+                in
+                Expect.equal (Ok "group") result
+        , test "group encodes children" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderable
+                            (Canvas.group []
+                                [ Canvas.clear ( 0, 0 ) 100 100
+                                , Canvas.clear ( 0, 0 ) 200 200
+                                ]
+                            )
+
+                    decoder =
+                        Json.Decode.field "d"
+                            (Json.Decode.list (Json.Decode.field "t" Json.Decode.string))
+
+                    result =
+                        Json.Decode.decodeValue decoder encoded
+                in
+                Expect.equal (Ok [ "clear", "clear" ]) result
+        , test "encodeRenderables encodes list" <|
+            \() ->
+                let
+                    encoded =
+                        Canvas.encodeRenderables
+                            [ Canvas.clear ( 0, 0 ) 100 100
+                            , Canvas.text [] ( 0, 0 ) "hi"
+                            ]
+
+                    decoder =
+                        Json.Decode.list (Json.Decode.field "t" Json.Decode.string)
+
+                    result =
+                        Json.Decode.decodeValue decoder encoded
+                in
+                Expect.equal (Ok [ "clear", "text" ]) result
+        ]
+
+
+toHtmlTests : Test
+toHtmlTests =
+    describe "toHtml"
+        [ test "toHtml creates canvas element" <|
+            \() ->
+                let
+                    _ =
+                        Canvas.toHtml ( 800, 600 ) [] []
+                in
+                Expect.pass
+        , test "toHtml with renderables" <|
+            \() ->
+                let
+                    _ =
+                        Canvas.toHtml ( 400, 300 )
+                            []
+                            [ Canvas.clear ( 0, 0 ) 400 300
+                            , Canvas.shapes [] []
+                            , Canvas.text [] ( 0, 0 ) "test"
+                            ]
+                in
+                Expect.pass
+        , test "toHtml with group" <|
+            \() ->
+                let
+                    _ =
+                        Canvas.toHtml ( 200, 200 )
+                            []
+                            [ Canvas.group
+                                [ Style.alpha 0.5 ]
+                                [ Canvas.clear ( 0, 0 ) 200 200 ]
+                            ]
+                in
+                Expect.pass
+        ]
+
+
+errorTests : Test
+errorTests =
+    describe "Error type"
+        [ test "CanvasNotFound" <|
+            \() ->
+                case CanvasNotFound "test-canvas" of
+                    CanvasNotFound id ->
+                        Expect.equal "test-canvas" id
+
+                    ImageDataError _ ->
+                        Expect.fail "Expected CanvasNotFound"
+        , test "ImageDataError" <|
+            \() ->
+                case ImageDataError "bad data" of
+                    ImageDataError msg ->
+                        Expect.equal "bad data" msg
+
+                    CanvasNotFound _ ->
+                        Expect.fail "Expected ImageDataError"
+        ]
+
+
+textureInfoTests : Test
+textureInfoTests =
+    describe "TextureInfo"
+        [ test "has width and height" <|
+            \() ->
+                let
+                    info : TextureInfo
+                    info =
+                        { width = 100, height = 200 }
+                in
+                Expect.equal ( 100, 200 ) ( info.width, info.height )
+        ]

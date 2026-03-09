@@ -1,0 +1,212 @@
+module Test.TextSettings exposing (main, tests)
+
+import Basics exposing (..)
+import Canvas exposing (Setting(..))
+import Canvas.Text as Text exposing (CanvasId(..), TextAlign(..), TextBaseline(..), TextDirection(..))
+import Expect
+import Json.Decode
+import Test exposing (..)
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Canvas.Text"
+        [ fontTests
+        , fontRawTests
+        , alignTests
+        , baseLineTests
+        , directionTests
+        , maxWidthTests
+        , textAlignToStringTests
+        , textBaselineToStringTests
+        , textDirectionToStringTests
+        , canvasIdTests
+        ]
+
+
+fontTests : Test
+fontTests =
+    describe "font"
+        [ test "creates font setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Text.font { size = 16, family = "monospace" }
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "font") result
+        , test "font value format" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Text.font { size = 24, family = "Helvetica" }
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.string) val
+                in
+                Expect.equal (Ok "24px Helvetica") result
+        ]
+
+
+fontRawTests : Test
+fontRawTests =
+    describe "fontRaw"
+        [ test "creates font setting with raw string" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Text.fontRaw "italic bold 24px Georgia"
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.string) val
+                in
+                Expect.equal (Ok "italic bold 24px Georgia") result
+        ]
+
+
+alignTests : Test
+alignTests =
+    describe "align"
+        [ test "align creates textAlign setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Text.align Center
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "textAlign") result
+        , test "align Center value" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Text.align Center
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.string) val
+                in
+                Expect.equal (Ok "center") result
+        ]
+
+
+baseLineTests : Test
+baseLineTests =
+    describe "baseLine"
+        [ test "baseLine creates textBaseline setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Text.baseLine Middle
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "textBaseline") result
+        ]
+
+
+directionTests : Test
+directionTests =
+    describe "direction"
+        [ test "direction creates direction setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Text.direction LeftToRight
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.string) val
+                in
+                Expect.equal (Ok "ltr") result
+        ]
+
+
+maxWidthTests : Test
+maxWidthTests =
+    describe "maxWidth"
+        [ test "maxWidth creates setting" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Text.maxWidth 200
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "c" Json.Decode.string) val
+                in
+                Expect.equal (Ok "maxWidth") result
+        , test "maxWidth value" <|
+            \() ->
+                let
+                    (SettingCommand val) =
+                        Text.maxWidth 300.5
+
+                    result =
+                        Json.Decode.decodeValue (Json.Decode.field "v" Json.Decode.float) val
+                in
+                Expect.equal (Ok 300.5) result
+        ]
+
+
+textAlignToStringTests : Test
+textAlignToStringTests =
+    describe "textAlignToString"
+        [ test "Left" <|
+            \() -> Text.textAlignToString Left |> Expect.equal "left"
+        , test "Right" <|
+            \() -> Text.textAlignToString Right |> Expect.equal "right"
+        , test "Center" <|
+            \() -> Text.textAlignToString Center |> Expect.equal "center"
+        , test "Start" <|
+            \() -> Text.textAlignToString Start |> Expect.equal "start"
+        , test "End" <|
+            \() -> Text.textAlignToString End |> Expect.equal "end"
+        ]
+
+
+textBaselineToStringTests : Test
+textBaselineToStringTests =
+    describe "textBaselineToString"
+        [ test "Top" <|
+            \() -> Text.textBaselineToString Top |> Expect.equal "top"
+        , test "Hanging" <|
+            \() -> Text.textBaselineToString Hanging |> Expect.equal "hanging"
+        , test "Middle" <|
+            \() -> Text.textBaselineToString Middle |> Expect.equal "middle"
+        , test "Alphabetic" <|
+            \() -> Text.textBaselineToString Alphabetic |> Expect.equal "alphabetic"
+        , test "Ideographic" <|
+            \() -> Text.textBaselineToString Ideographic |> Expect.equal "ideographic"
+        , test "Bottom" <|
+            \() -> Text.textBaselineToString Bottom |> Expect.equal "bottom"
+        ]
+
+
+textDirectionToStringTests : Test
+textDirectionToStringTests =
+    describe "textDirectionToString"
+        [ test "LeftToRight" <|
+            \() -> Text.textDirectionToString LeftToRight |> Expect.equal "ltr"
+        , test "RightToLeft" <|
+            \() -> Text.textDirectionToString RightToLeft |> Expect.equal "rtl"
+        , test "Inherit" <|
+            \() -> Text.textDirectionToString Inherit |> Expect.equal "inherit"
+        ]
+
+
+canvasIdTests : Test
+canvasIdTests =
+    describe "CanvasId"
+        [ test "can create CanvasId" <|
+            \() ->
+                case CanvasId "my-canvas" of
+                    CanvasId id ->
+                        Expect.equal "my-canvas" id
+        ]

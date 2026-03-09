@@ -1,0 +1,715 @@
+module Canvas.Style exposing
+    ( Color(..)
+    , Gradient(..)
+    , Pattern(..)
+    , LineCap(..)
+    , LineJoin(..)
+    , CompositeOperation(..)
+    , PatternRepeat(..)
+    , rgb
+    , rgba
+    , hex
+    , fill
+    , fillGradient
+    , fillPattern
+    , stroke
+    , strokeGradient
+    , strokePattern
+    , lineWidth
+    , lineCap
+    , lineJoin
+    , miterLimit
+    , lineDash
+    , lineDashOffset
+    , alpha
+    , compositeOperation
+    , shadowBlur
+    , shadowColor
+    , shadowOffsetX
+    , shadowOffsetY
+    , linearGradient
+    , radialGradient
+    , conicGradient
+    , pattern
+    , clip
+    , colorToString
+    , encodeColor
+    , lineCapToString
+    , lineJoinToString
+    , compositeOperationToString
+    , patternRepeatToString
+    , encodeGradient
+    , encodePattern
+    )
+
+{-| Fill and stroke styles for canvas drawing.
+
+Provides solid colors, gradients, patterns, line appearance, shadows,
+global alpha, and composite operations.
+
+
+# Colors
+
+@docs Color, rgb, rgba, hex
+
+
+# Fill Styles
+
+@docs fill, fillGradient, fillPattern
+
+
+# Stroke Styles
+
+@docs stroke, strokeGradient, strokePattern
+
+
+# Line Appearance
+
+@docs lineWidth, LineCap, lineCap, LineJoin, lineJoin, miterLimit, lineDash, lineDashOffset
+
+
+# Transparency & Compositing
+
+@docs alpha, CompositeOperation, compositeOperation
+
+
+# Shadows
+
+@docs shadowBlur, shadowColor, shadowOffsetX, shadowOffsetY
+
+
+# Gradients
+
+@docs Gradient, linearGradient, radialGradient, conicGradient
+
+
+# Patterns
+
+@docs Pattern, PatternRepeat, pattern
+
+
+# Clipping
+
+@docs clip
+
+-}
+
+import Canvas exposing (Point, Setting(..), Texture(..))
+import Json.Encode as Encode
+
+
+{-| A color value for fills and strokes. -}
+type Color
+    = Rgba Int Int Int Float
+    | Hex String
+
+
+{-| A gradient that can be used as a fill or stroke style. -}
+type Gradient
+    = LinearGradient Point Point (List ( Float, Color ))
+    | RadialGradient Point Float Point Float (List ( Float, Color ))
+    | ConicGradient Point Float (List ( Float, Color ))
+
+
+{-| A pattern that can be used as a fill or stroke style. -}
+type Pattern
+    = PatternValue Texture PatternRepeat
+
+
+{-| Line cap style for the ends of lines. -}
+type LineCap
+    = Butt
+    | Round
+    | SquareCap
+
+
+{-| Line join style for corners where lines meet. -}
+type LineJoin
+    = Bevel
+    | RoundJoin
+    | Miter
+
+
+{-| Composite operations for blending drawn content with existing content. -}
+type CompositeOperation
+    = SourceOver
+    | SourceIn
+    | SourceOut
+    | SourceAtop
+    | DestinationOver
+    | DestinationIn
+    | DestinationOut
+    | DestinationAtop
+    | Lighter
+    | Copy
+    | Xor
+    | Multiply
+    | Screen
+    | Overlay
+    | Darken
+    | Lighten
+    | ColorDodge
+    | ColorBurn
+    | HardLight
+    | SoftLight
+    | Difference
+    | Exclusion
+    | Hue
+    | Saturation
+    | ColorMode
+    | Luminosity
+
+
+{-| Pattern repetition mode. -}
+type PatternRepeat
+    = Repeat
+    | RepeatX
+    | RepeatY
+    | NoRepeat
+
+
+{-| Create a color from RGB components (0-255).
+
+    Canvas.Style.rgb 255 0 0
+-}
+rgb : Int -> Int -> Int -> Color
+rgb r g b =
+    Rgba r g b 1.0
+
+
+{-| Create a color from RGBA components (alpha 0.0-1.0).
+
+    Canvas.Style.rgba 255 0 0 0.5
+-}
+rgba : Int -> Int -> Int -> Float -> Color
+rgba r g b a =
+    Rgba r g b a
+
+
+{-| Create a color from a hex string.
+Accepts strings with or without a leading "#".
+
+    Canvas.Style.hex "#ff0000"
+    Canvas.Style.hex "ff0000"
+-}
+hex : String -> Color
+hex str =
+    Hex str
+
+
+{-| Set the fill style to a solid color.
+
+    Canvas.Style.fill (Canvas.Style.rgb 255 0 0)
+-}
+fill : Color -> Setting
+fill color =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "fill" )
+            , ( "v", encodeColor color )
+            ]
+        )
+
+
+{-| Set the fill style to a gradient. -}
+fillGradient : Gradient -> Setting
+fillGradient grad =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "fillGradient" )
+            , ( "v", encodeGradient grad )
+            ]
+        )
+
+
+{-| Set the fill style to a pattern. -}
+fillPattern : Pattern -> Setting
+fillPattern pat =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "fillPattern" )
+            , ( "v", encodePattern pat )
+            ]
+        )
+
+
+{-| Set the stroke style to a solid color.
+
+    Canvas.Style.stroke (Canvas.Style.rgb 0 0 0)
+-}
+stroke : Color -> Setting
+stroke color =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "stroke" )
+            , ( "v", encodeColor color )
+            ]
+        )
+
+
+{-| Set the stroke style to a gradient. -}
+strokeGradient : Gradient -> Setting
+strokeGradient grad =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "strokeGradient" )
+            , ( "v", encodeGradient grad )
+            ]
+        )
+
+
+{-| Set the stroke style to a pattern. -}
+strokePattern : Pattern -> Setting
+strokePattern pat =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "strokePattern" )
+            , ( "v", encodePattern pat )
+            ]
+        )
+
+
+{-| Set the line width in pixels.
+
+    Canvas.Style.lineWidth 2
+-}
+lineWidth : Float -> Setting
+lineWidth w =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "lineWidth" )
+            , ( "v", Encode.float w )
+            ]
+        )
+
+
+{-| Set the line cap style.
+
+    Canvas.Style.lineCap Canvas.Style.Round
+-}
+lineCap : LineCap -> Setting
+lineCap cap =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "lineCap" )
+            , ( "v", Encode.string (lineCapToString cap) )
+            ]
+        )
+
+
+{-| Set the line join style.
+
+    Canvas.Style.lineJoin Canvas.Style.Miter
+-}
+lineJoin : LineJoin -> Setting
+lineJoin join =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "lineJoin" )
+            , ( "v", Encode.string (lineJoinToString join) )
+            ]
+        )
+
+
+{-| Set the miter limit for Miter line joins.
+
+    Canvas.Style.miterLimit 10
+-}
+miterLimit : Float -> Setting
+miterLimit limit =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "miterLimit" )
+            , ( "v", Encode.float limit )
+            ]
+        )
+
+
+{-| Set the line dash pattern.
+The list alternates between dash length and gap length.
+
+    Canvas.Style.lineDash [ 5, 3 ]
+-}
+lineDash : List Float -> Setting
+lineDash segments =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "lineDash" )
+            , ( "v", Encode.list Encode.float segments )
+            ]
+        )
+
+
+{-| Set the line dash offset.
+
+    Canvas.Style.lineDashOffset 2.5
+-}
+lineDashOffset : Float -> Setting
+lineDashOffset offset =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "lineDashOffset" )
+            , ( "v", Encode.float offset )
+            ]
+        )
+
+
+{-| Set the global alpha (transparency) for all drawing.
+Value: 0.0 (fully transparent) to 1.0 (fully opaque).
+
+    Canvas.Style.alpha 0.5
+-}
+alpha : Float -> Setting
+alpha a =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "alpha" )
+            , ( "v", Encode.float a )
+            ]
+        )
+
+
+{-| Set the global composite operation.
+
+    Canvas.Style.compositeOperation Canvas.Style.Multiply
+-}
+compositeOperation : CompositeOperation -> Setting
+compositeOperation op =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "compositeOperation" )
+            , ( "v", Encode.string (compositeOperationToString op) )
+            ]
+        )
+
+
+{-| Set the shadow blur radius.
+
+    Canvas.Style.shadowBlur 10
+-}
+shadowBlur : Float -> Setting
+shadowBlur radius =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "shadowBlur" )
+            , ( "v", Encode.float radius )
+            ]
+        )
+
+
+{-| Set the shadow color.
+
+    Canvas.Style.shadowColor (Canvas.Style.rgba 0 0 0 0.3)
+-}
+shadowColor : Color -> Setting
+shadowColor color =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "shadowColor" )
+            , ( "v", encodeColor color )
+            ]
+        )
+
+
+{-| Set the shadow X offset.
+
+    Canvas.Style.shadowOffsetX 5
+-}
+shadowOffsetX : Float -> Setting
+shadowOffsetX x =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "shadowOffsetX" )
+            , ( "v", Encode.float x )
+            ]
+        )
+
+
+{-| Set the shadow Y offset.
+
+    Canvas.Style.shadowOffsetY 5
+-}
+shadowOffsetY : Float -> Setting
+shadowOffsetY y =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "shadowOffsetY" )
+            , ( "v", Encode.float y )
+            ]
+        )
+
+
+{-| Create a linear gradient between two points with color stops.
+
+    Canvas.Style.linearGradient ( 0, 0 ) ( 200, 0 )
+        [ ( 0, Canvas.Style.rgb 255 0 0 )
+        , ( 1, Canvas.Style.rgb 0 0 255 )
+        ]
+-}
+linearGradient : Point -> Point -> List ( Float, Color ) -> Gradient
+linearGradient p1 p2 stops =
+    LinearGradient p1 p2 stops
+
+
+{-| Create a radial gradient between two circles with color stops.
+
+    Canvas.Style.radialGradient ( 100, 100 ) 10 ( 100, 100 ) 80
+        [ ( 0, Canvas.Style.rgb 255 255 255 )
+        , ( 1, Canvas.Style.rgb 0 0 0 )
+        ]
+-}
+radialGradient : Point -> Float -> Point -> Float -> List ( Float, Color ) -> Gradient
+radialGradient c1 r1 c2 r2 stops =
+    RadialGradient c1 r1 c2 r2 stops
+
+
+{-| Create a conic gradient starting from an angle at a center point.
+
+    Canvas.Style.conicGradient ( 100, 100 ) 0
+        [ ( 0, Canvas.Style.rgb 255 0 0 )
+        , ( 0.33, Canvas.Style.rgb 0 255 0 )
+        , ( 0.66, Canvas.Style.rgb 0 0 255 )
+        , ( 1, Canvas.Style.rgb 255 0 0 )
+        ]
+-}
+conicGradient : Point -> Float -> List ( Float, Color ) -> Gradient
+conicGradient center startAngle stops =
+    ConicGradient center startAngle stops
+
+
+{-| Create a pattern from a texture with a repetition mode.
+
+    Canvas.Style.pattern myTexture Canvas.Style.Repeat
+-}
+pattern : Texture -> PatternRepeat -> Pattern
+pattern tex rep =
+    PatternValue tex rep
+
+
+{-| Clip all subsequent drawing to the given encoded shape.
+Must be used within a group (which provides save/restore).
+
+    Canvas.group
+        [ Canvas.Style.clip (Canvas.Shape.encode (Canvas.Shape.circle ( 100, 100 ) 50)) ]
+        [ Canvas.image [] ( 0, 0 ) photo ]
+-}
+clip : Encode.Value -> Setting
+clip shapeValue =
+    SettingCommand
+        (Encode.object
+            [ ( "c", Encode.string "clip" )
+            , ( "v", shapeValue )
+            ]
+        )
+
+
+{-| Convert a color to its CSS string representation. -}
+colorToString : Color -> String
+colorToString color =
+    case color of
+        Rgba r g b a ->
+            "rgba("
+                ++ String.fromInt r
+                ++ ","
+                ++ String.fromInt g
+                ++ ","
+                ++ String.fromInt b
+                ++ ","
+                ++ String.fromFloat a
+                ++ ")"
+
+        Hex str ->
+            if String.startsWith "#" str then
+                str
+            else
+                "#" ++ str
+
+
+{-| Encode a color as a JSON value. -}
+encodeColor : Color -> Encode.Value
+encodeColor color =
+    Encode.string (colorToString color)
+
+
+{-| Convert a LineCap to its CSS string representation. -}
+lineCapToString : LineCap -> String
+lineCapToString cap =
+    case cap of
+        Butt ->
+            "butt"
+
+        Round ->
+            "round"
+
+        SquareCap ->
+            "square"
+
+
+{-| Convert a LineJoin to its CSS string representation. -}
+lineJoinToString : LineJoin -> String
+lineJoinToString join =
+    case join of
+        Bevel ->
+            "bevel"
+
+        RoundJoin ->
+            "round"
+
+        Miter ->
+            "miter"
+
+
+{-| Convert a CompositeOperation to its CSS string representation. -}
+compositeOperationToString : CompositeOperation -> String
+compositeOperationToString op =
+    case op of
+        SourceOver ->
+            "source-over"
+
+        SourceIn ->
+            "source-in"
+
+        SourceOut ->
+            "source-out"
+
+        SourceAtop ->
+            "source-atop"
+
+        DestinationOver ->
+            "destination-over"
+
+        DestinationIn ->
+            "destination-in"
+
+        DestinationOut ->
+            "destination-out"
+
+        DestinationAtop ->
+            "destination-atop"
+
+        Lighter ->
+            "lighter"
+
+        Copy ->
+            "copy"
+
+        Xor ->
+            "xor"
+
+        Multiply ->
+            "multiply"
+
+        Screen ->
+            "screen"
+
+        Overlay ->
+            "overlay"
+
+        Darken ->
+            "darken"
+
+        Lighten ->
+            "lighten"
+
+        ColorDodge ->
+            "color-dodge"
+
+        ColorBurn ->
+            "color-burn"
+
+        HardLight ->
+            "hard-light"
+
+        SoftLight ->
+            "soft-light"
+
+        Difference ->
+            "difference"
+
+        Exclusion ->
+            "exclusion"
+
+        Hue ->
+            "hue"
+
+        Saturation ->
+            "saturation"
+
+        ColorMode ->
+            "color"
+
+        Luminosity ->
+            "luminosity"
+
+
+{-| Convert a PatternRepeat to its CSS string representation. -}
+patternRepeatToString : PatternRepeat -> String
+patternRepeatToString rep =
+    case rep of
+        Repeat ->
+            "repeat"
+
+        RepeatX ->
+            "repeat-x"
+
+        RepeatY ->
+            "repeat-y"
+
+        NoRepeat ->
+            "no-repeat"
+
+
+{-| Encode a gradient as a JSON value. -}
+encodeGradient : Gradient -> Encode.Value
+encodeGradient grad =
+    case grad of
+        LinearGradient ( x1, y1 ) ( x2, y2 ) stops ->
+            Encode.object
+                [ ( "g", Encode.string "linear" )
+                , ( "x1", Encode.float x1 )
+                , ( "y1", Encode.float y1 )
+                , ( "x2", Encode.float x2 )
+                , ( "y2", Encode.float y2 )
+                , ( "stops", Encode.list encodeColorStop stops )
+                ]
+
+        RadialGradient ( x1, y1 ) r1 ( x2, y2 ) r2 stops ->
+            Encode.object
+                [ ( "g", Encode.string "radial" )
+                , ( "x1", Encode.float x1 )
+                , ( "y1", Encode.float y1 )
+                , ( "r1", Encode.float r1 )
+                , ( "x2", Encode.float x2 )
+                , ( "y2", Encode.float y2 )
+                , ( "r2", Encode.float r2 )
+                , ( "stops", Encode.list encodeColorStop stops )
+                ]
+
+        ConicGradient ( x, y ) startAngle stops ->
+            Encode.object
+                [ ( "g", Encode.string "conic" )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "angle", Encode.float startAngle )
+                , ( "stops", Encode.list encodeColorStop stops )
+                ]
+
+
+{-| Encode a color stop as a JSON value. -}
+encodeColorStop : ( Float, Color ) -> Encode.Value
+encodeColorStop ( offset, color ) =
+    Encode.object
+        [ ( "o", Encode.float offset )
+        , ( "c", encodeColor color )
+        ]
+
+
+{-| Encode a pattern as a JSON value. -}
+encodePattern : Pattern -> Encode.Value
+encodePattern pat =
+    case pat of
+        PatternValue (Texture _ ref) rep ->
+            Encode.object
+                [ ( "tex", ref )
+                , ( "rep", Encode.string (patternRepeatToString rep) )
+                ]

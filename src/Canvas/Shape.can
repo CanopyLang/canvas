@@ -1,0 +1,310 @@
+module Canvas.Shape exposing
+    ( Shape
+    , PathSegment
+    , rect
+    , roundRect
+    , roundRectWith
+    , circle
+    , arc
+    , ellipse
+    , path
+    , lineTo
+    , quadraticCurveTo
+    , bezierCurveTo
+    , arcTo
+    , closePath
+    , encode
+    )
+
+{-| Path and shape primitives for canvas drawing.
+
+Shapes are pure data describing geometry. They are rendered when passed
+to `Canvas.shapes`.
+
+
+# Shapes
+
+@docs Shape, rect, roundRect, roundRectWith, circle, arc, ellipse
+
+
+# Paths
+
+@docs path, PathSegment, lineTo, quadraticCurveTo, bezierCurveTo, arcTo, closePath
+
+-}
+
+import Canvas exposing (Point)
+import Json.Encode as Encode
+
+
+{-| A shape that can be drawn on the canvas. -}
+type Shape
+    = Rect Point Float Float
+    | RoundRect Point Float Float Float
+    | RoundRectWith Point Float Float { topLeft : Float, topRight : Float, bottomRight : Float, bottomLeft : Float }
+    | Circle Point Float
+    | Arc Point Float Float Float Bool
+    | Ellipse Point Float Float Float Float Float Bool
+    | Path Point (List PathSegment)
+
+
+{-| A segment of a path. Built with `lineTo`, `quadraticCurveTo`,
+`bezierCurveTo`, `arcTo`, and `closePath`.
+-}
+type PathSegment
+    = LineTo Point
+    | QuadraticCurveTo Point Point
+    | BezierCurveTo Point Point Point
+    | ArcTo Point Point Float
+    | ClosePath
+
+
+{-| Draw a rectangle at the given position with width and height.
+
+    Canvas.Shape.rect ( 10, 10 ) 100 50
+-}
+rect : Point -> Float -> Float -> Shape
+rect pos w h =
+    Rect pos w h
+
+
+{-| Draw a rounded rectangle with a uniform corner radius.
+
+    Canvas.Shape.roundRect ( 10, 10 ) 100 50 8
+-}
+roundRect : Point -> Float -> Float -> Float -> Shape
+roundRect pos w h r =
+    RoundRect pos w h r
+
+
+{-| Draw a rounded rectangle with individual corner radii.
+
+    Canvas.Shape.roundRectWith ( 10, 10 ) 100 50
+        { topLeft = 8, topRight = 4, bottomRight = 8, bottomLeft = 4 }
+-}
+roundRectWith :
+    Point
+    -> Float
+    -> Float
+    -> { topLeft : Float, topRight : Float, bottomRight : Float, bottomLeft : Float }
+    -> Shape
+roundRectWith pos w h radii =
+    RoundRectWith pos w h radii
+
+
+{-| Draw a circle centered at the given point with the given radius.
+
+    Canvas.Shape.circle ( 200, 100 ) 40
+-}
+circle : Point -> Float -> Shape
+circle center r =
+    Circle center r
+
+
+{-| Draw an arc (partial circle).
+
+Parameters: center, radius, start angle, end angle, anticlockwise.
+
+    Canvas.Shape.arc ( 100, 100 ) 50 0 (pi / 2) False
+-}
+arc : Point -> Float -> Float -> Float -> Bool -> Shape
+arc center r startAngle endAngle anticlockwise =
+    Arc center r startAngle endAngle anticlockwise
+
+
+{-| Draw an ellipse.
+
+Parameters: center, radiusX, radiusY, rotation, startAngle, endAngle,
+anticlockwise.
+
+    Canvas.Shape.ellipse ( 100, 100 ) 80 40 0 0 (2 * pi) False
+-}
+ellipse : Point -> Float -> Float -> Float -> Float -> Float -> Bool -> Shape
+ellipse center rx ry rotation startAngle endAngle anticlockwise =
+    Ellipse center rx ry rotation startAngle endAngle anticlockwise
+
+
+{-| Draw an arbitrary path built from path segments.
+
+    Canvas.Shape.path ( 10, 10 )
+        [ Canvas.Shape.lineTo ( 100, 10 )
+        , Canvas.Shape.lineTo ( 100, 100 )
+        , Canvas.Shape.closePath
+        ]
+-}
+path : Point -> List PathSegment -> Shape
+path start segments =
+    Path start segments
+
+
+{-| Draw a straight line to the given point.
+
+    Canvas.Shape.lineTo ( 100, 50 )
+-}
+lineTo : Point -> PathSegment
+lineTo target =
+    LineTo target
+
+
+{-| Draw a quadratic Bezier curve.
+
+Parameters: control point, end point.
+
+    Canvas.Shape.quadraticCurveTo ( 50, 0 ) ( 100, 50 )
+-}
+quadraticCurveTo : Point -> Point -> PathSegment
+quadraticCurveTo cp end =
+    QuadraticCurveTo cp end
+
+
+{-| Draw a cubic Bezier curve.
+
+Parameters: control point 1, control point 2, end point.
+
+    Canvas.Shape.bezierCurveTo ( 30, 0 ) ( 70, 100 ) ( 100, 50 )
+-}
+bezierCurveTo : Point -> Point -> Point -> PathSegment
+bezierCurveTo cp1 cp2 end =
+    BezierCurveTo cp1 cp2 end
+
+
+{-| Draw an arc between the current point and a target,
+connected by straight lines to a control point.
+
+Parameters: control point 1, control point 2, radius.
+
+    Canvas.Shape.arcTo ( 100, 0 ) ( 100, 100 ) 20
+-}
+arcTo : Point -> Point -> Float -> PathSegment
+arcTo cp1 cp2 r =
+    ArcTo cp1 cp2 r
+
+
+{-| Close the path by drawing a line back to the start. -}
+closePath : PathSegment
+closePath =
+    ClosePath
+
+
+{-| Encode a shape as a JSON value for the rendering pipeline. -}
+encode : Shape -> Encode.Value
+encode shape =
+    case shape of
+        Rect ( x, y ) w h ->
+            Encode.object
+                [ ( "s", Encode.string "rect" )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "w", Encode.float w )
+                , ( "h", Encode.float h )
+                ]
+
+        RoundRect ( x, y ) w h r ->
+            Encode.object
+                [ ( "s", Encode.string "roundRect" )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "w", Encode.float w )
+                , ( "h", Encode.float h )
+                , ( "r", Encode.float r )
+                ]
+
+        RoundRectWith ( x, y ) w h radii ->
+            Encode.object
+                [ ( "s", Encode.string "roundRectWith" )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "w", Encode.float w )
+                , ( "h", Encode.float h )
+                , ( "tl", Encode.float radii.topLeft )
+                , ( "tr", Encode.float radii.topRight )
+                , ( "br", Encode.float radii.bottomRight )
+                , ( "bl", Encode.float radii.bottomLeft )
+                ]
+
+        Circle ( x, y ) r ->
+            Encode.object
+                [ ( "s", Encode.string "circle" )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "r", Encode.float r )
+                ]
+
+        Arc ( x, y ) r startAngle endAngle anticlockwise ->
+            Encode.object
+                [ ( "s", Encode.string "arc" )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "r", Encode.float r )
+                , ( "sa", Encode.float startAngle )
+                , ( "ea", Encode.float endAngle )
+                , ( "ac", Encode.bool anticlockwise )
+                ]
+
+        Ellipse ( x, y ) rx ry rotation startAngle endAngle anticlockwise ->
+            Encode.object
+                [ ( "s", Encode.string "ellipse" )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "rx", Encode.float rx )
+                , ( "ry", Encode.float ry )
+                , ( "rot", Encode.float rotation )
+                , ( "sa", Encode.float startAngle )
+                , ( "ea", Encode.float endAngle )
+                , ( "ac", Encode.bool anticlockwise )
+                ]
+
+        Path ( x, y ) segments ->
+            Encode.object
+                [ ( "s", Encode.string "path" )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                , ( "segs", Encode.list encodePathSegment segments )
+                ]
+
+
+{-| Encode a path segment as a JSON value. -}
+encodePathSegment : PathSegment -> Encode.Value
+encodePathSegment segment =
+    case segment of
+        LineTo ( x, y ) ->
+            Encode.object
+                [ ( "p", Encode.string "line" )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                ]
+
+        QuadraticCurveTo ( cpx, cpy ) ( x, y ) ->
+            Encode.object
+                [ ( "p", Encode.string "quadratic" )
+                , ( "cpx", Encode.float cpx )
+                , ( "cpy", Encode.float cpy )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                ]
+
+        BezierCurveTo ( cp1x, cp1y ) ( cp2x, cp2y ) ( x, y ) ->
+            Encode.object
+                [ ( "p", Encode.string "bezier" )
+                , ( "cp1x", Encode.float cp1x )
+                , ( "cp1y", Encode.float cp1y )
+                , ( "cp2x", Encode.float cp2x )
+                , ( "cp2y", Encode.float cp2y )
+                , ( "x", Encode.float x )
+                , ( "y", Encode.float y )
+                ]
+
+        ArcTo ( cp1x, cp1y ) ( cp2x, cp2y ) r ->
+            Encode.object
+                [ ( "p", Encode.string "arcTo" )
+                , ( "cp1x", Encode.float cp1x )
+                , ( "cp1y", Encode.float cp1y )
+                , ( "cp2x", Encode.float cp2x )
+                , ( "cp2y", Encode.float cp2y )
+                , ( "r", Encode.float r )
+                ]
+
+        ClosePath ->
+            Encode.object
+                [ ( "p", Encode.string "close" )
+                ]
