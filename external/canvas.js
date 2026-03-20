@@ -41,6 +41,8 @@ if (typeof customElements !== 'undefined' && !customElements.get('canvas-element
 			this._textures = new Map();
 			this._dpr = window.devicePixelRatio || 1;
 			this._dprQuery = null;
+			this._dprHandler = null;
+			this._abortController = null;
 		}
 
 		connectedCallback() {
@@ -49,6 +51,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('canvas-element
 			this._canvas.style.display = 'block';
 			this.appendChild(this._canvas);
 			this._ctx = this._canvas.getContext('2d');
+			this._abortController = new AbortController();
 
 			// Watch for DPR changes (e.g., moving between monitors)
 			this._watchDpr();
@@ -59,10 +62,20 @@ if (typeof customElements !== 'undefined' && !customElements.get('canvas-element
 		}
 
 		disconnectedCallback() {
-			if (this._dprQuery) {
+			// Stop watching DPR changes
+			if (this._dprQuery && this._dprHandler) {
 				this._dprQuery.removeEventListener('change', this._dprHandler);
 				this._dprQuery = null;
+				this._dprHandler = null;
 			}
+			// Cancel any in-flight texture load promises
+			if (this._abortController) {
+				this._abortController.abort();
+				this._abortController = null;
+			}
+			// Release the 2D rendering context
+			this._ctx = null;
+			this._canvas = null;
 		}
 
 		static get observedAttributes() {
@@ -90,10 +103,17 @@ if (typeof customElements !== 'undefined' && !customElements.get('canvas-element
 
 		_watchDpr() {
 			var self = this;
+			// Remove any existing listener before registering a new one to
+			// prevent accumulation when _watchDpr is called recursively after
+			// a DPR change event fires.
+			if (this._dprQuery && this._dprHandler) {
+				this._dprQuery.removeEventListener('change', this._dprHandler);
+			}
 			this._dprHandler = function() {
 				self._dpr = window.devicePixelRatio || 1;
 				self._updateSize();
 				self._render();
+				// Re-register for the next DPR change (e.g. moving between monitors again)
 				self._watchDpr();
 			};
 			this._dprQuery = window.matchMedia('(resolution: ' + this._dpr + 'dppx)');
