@@ -1,1 +1,6 @@
 canopy-stuff/
+artifacts.dat
+output/
+*.elco
+node_modules/
+*.log
